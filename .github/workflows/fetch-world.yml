@@ -1,0 +1,31 @@
+# Fetches fine, mid and far elevation, ground colour and tree positions, and commits them to data/.
+name: Fetch wider world
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/fetch_world.py
+      - .github/workflows/fetch-world.yml
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy requests tifffile imagecodecs pillow
+      - run: python tools/fetch_world.py
+      - name: Save results to the repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet || (git commit -m "Update wider elevation, ground colour and trees" && git pull --rebase origin main && git push origin HEAD:main)
