@@ -1,12 +1,12 @@
-# Fetches aerial photos of key places (USDA NAIP) and commits them to data/photos/.
-name: Fetch aerial photos
+# Unrolls the road out of the aerial photos (USDA NAIP) into data/strip.png. tools/fetch_photos.py (key places) can be run the same way.
+name: Fetch road photo strip
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - tools/fetch_photos.py
+      - tools/fetch_strip.py
       - .github/workflows/fetch-photos.yml
 
 permissions:
@@ -22,10 +22,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install numpy requests tifffile imagecodecs pillow
-      - run: python tools/fetch_photos.py
+      - run: python tools/fetch_strip.py
       - name: Save photos to the repo
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/photos
-          git diff --cached --quiet || (git commit -m "Update aerial photos from USDA NAIP" && git pull --rebase origin main && git push origin HEAD:main)
+          git add data/strip.png
+          git diff --cached --quiet || (git commit -m "Update road photo strip" && git pull --rebase origin main && git push origin HEAD:main)
