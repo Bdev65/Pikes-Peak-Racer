@@ -97,6 +97,8 @@ const LANDMARKS = /*LANDMARKS*/;
 const TERRAIN = /*TERRAIN*/;
 /* Mapped features near the course from OpenStreetMap: k = 'b' building, 'p' parking area, 'r' other road; p = [lat, lon] points */
 const FEATURES = /*FEATURES*/;
+/* Places traced from aerial photos (see src/sites): pavement, islands, paint, buildings, parked cars and single trees, in photo pixels */
+const SITES = /*SITES*/;
 /* Where the trees are, from USDA aerial photos: one bit per 6 m cell, by distance along the fetched road and up to 150 m to each side */
 const VEG = /*VEG*/;
 /* Designated race-day spectator areas: [miles from start, name] */
@@ -197,11 +199,25 @@ function buildTrack(src, isStd) {
   for (const f of feats) { if (f.k === 'r' || f.p.length < 3) continue; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, mean = 0; for (const q of f.p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); mean += dem0(q[0], q[1]) / f.p.length; }
     const fe = f.k === 'b' ? 5 : 8, near = []; for (let i = 0; i < N; i++) if (X[i] > x0 - 70 && X[i] < x1 + 70 && Z[i] > z0 - 70 && Z[i] < z1 + 70) near.push(i);
     pads.push({ p: f.p, x0: x0 - fe, x1: x1 + fe, z0: z0 - fe, z1: z1 + fe, fe, near, mean, k: f.k, t: f.t }); }
+  const sites = dem0 && SITES ? SITES.map(S_ => { const w = p => [(S_.geo[1] + p[0] * S_.geo[3] - lon0) * mLon, (S_.geo[0] - p[1] * S_.geo[2] - lat0) * mLat], a = w([S_.rect[0], S_.rect[1]]), b = w([S_.rect[2], S_.rect[3]]), k = 10, cw = Math.round((b[0] - a[0]) * k), ch = Math.round((a[1] - b[1]) * k), cv_ = mkC(cw, ch), g = cv_.getContext('2d', { willReadFrequently: true });
+    // the ground map: red = bare earth (half) or tarmac (full), green = white paint, blue = yellow paint
+    const P = p => { const q = w(p); return [(q[0] - a[0]) * k, (a[1] - q[1]) * k]; }, path = (l, close) => { g.beginPath(); l.forEach((p, i) => { const q = P(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); if (close) g.closePath(); }, fill = (l, c, soft) => { path(l, true); g.fillStyle = c; g.fill(); if (soft) { g.strokeStyle = c; g.lineWidth = soft * k; g.lineJoin = 'round'; g.stroke(); } };
+    g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch); for (const l of S_.dirt) fill(l, 'rgb(128,0,0)', 1); for (const l of S_.pave) fill(l, 'rgb(128,0,0)', 5); for (const l of S_.pave) fill(l, 'rgb(255,0,0)'); for (const l of S_.hole) { path(l, true); g.fillStyle = 'rgb(128,0,0)'; g.fill(); g.strokeStyle = 'rgb(255,90,0)'; g.lineWidth = 0.16 * k; g.stroke(); }
+    g.lineCap = 'butt'; g.strokeStyle = 'rgb(255,255,0)'; g.lineWidth = 0.12 * k; for (const l of S_.white) { path(l); g.stroke(); }
+    const bars = (s, wd) => { g.lineWidth = wd * k; for (let i = 0; i < s.n; i++) { const t = i / (s.n - 1), x = lerp(s.from[0], s.to[0], t), y = lerp(s.from[1], s.to[1], t); path([[x, y], [x + s.d[0], y + s.d[1]]]); g.stroke(); } }; for (const s of S_.stalls) bars(s, 0.1); if (S_.cross) bars(S_.cross, 0.45);
+    g.strokeStyle = 'rgb(255,0,255)'; g.lineWidth = 0.11 * k; for (const l of S_.yellow) for (const o of [-0.16, 0.16]) { g.save(); g.translate(o * k, 0); path(l); g.stroke(); g.restore(); }
+    const lw = Math.ceil((b[0] - a[0]) * 2), lh = Math.ceil((a[1] - b[1]) * 2), lo = mkC(lw, lh), lg = lo.getContext('2d', { willReadFrequently: true }); lg.drawImage(cv_, 0, 0, lw, lh); const d = lg.getImageData(0, 0, lw, lh).data;
+    const at = (x, z) => { const u = Math.floor((x - a[0]) * 2), v = Math.floor((a[1] - z) * 2); return u < 0 || v < 0 || u >= lw || v >= lh ? -1 : d[(v * lw + u) * 4] / 255; };
+    if (S_.lane) feats.push({ k: 'r', t: { oneway: 'yes', name: 'Pikes Peak Highway', site: 1 }, p: S_.lane.map(w) });
+    const poly = S_.pad.map(w); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, mean = 0; for (const q of poly) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); mean += dem0(q[0], q[1]) / poly.length; }
+    const fe = 14, near = []; for (let i = 0; i < N; i++) if (X[i] > x0 - 90 && X[i] < x1 + 90 && Z[i] > z0 - 90 && Z[i] < z1 + 90) near.push(i); pads.push({ p: poly, x0: x0 - fe, x1: x1 + fe, z0: z0 - fe, z1: z1 + fe, fe, near, mean, k: 's', t: {} });
+    return { d: S_, w, at, cv: cv_, x0: a[0], x1: b[0], z0: b[1], z1: a[1], solid: [] }; }) : [];
+  const siteAt = (x, z) => { for (const s of sites) if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) return s.at(x, z); return -1; };
   let padHit = null; const padAt = (x, z) => { for (const P of pads) { if (x < P.x0 || x > P.x1 || z < P.z0 || z > P.z1) continue; if (inPoly(P.p, x, z)) { padHit = P; return 1; } const d = edgeDist(P.p, x, z); if (d < P.fe) { padHit = P; return 1 - d / P.fe; } } return 0; };
   const dr0 = dem0 ? new Float32Array(N).fill(NaN) : null;
   const dem = !dem0 || !pads.length ? dem0 : Object.assign((x, z) => { const h = dem0(x, z), w = padAt(x, z); if (!w) return h; const P = padHit; let L = P.mean, b = 90 * 90, bi = -1;
     for (const i of P.near) { const d = (X[i] - x) * (X[i] - x) + (Z[i] - z) * (Z[i] - z); if (d < b) { b = d; bi = i; } }
-    if (bi >= 0) { if (dr0[bi] !== dr0[bi]) dr0[bi] = dem0(X[bi], Z[bi]); L = dr0[bi]; } return h + (L - h) * w; }, { xa: dem0.xa, xb: dem0.xb, za: dem0.za, zb: dem0.zb, step: dem0.step });
+    if (bi >= 0) { if (dr0[bi] !== dr0[bi]) dr0[bi] = dem0(X[bi], Z[bi]); L = dr0[bi]; const al = clamp(((x - X[bi]) * SH[bi] + (z - Z[bi]) * CH[bi]) / SEG, -1, 1), bj = al < 0 ? Math.max(0, bi - 1) : Math.min(N - 1, bi + 1); if (dr0[bj] !== dr0[bj]) dr0[bj] = dem0(X[bj], Z[bj]); L += (dr0[bj] - L) * Math.abs(al); } return h + (L - h) * w; }, { xa: dem0.xa, xb: dem0.xb, za: dem0.za, zb: dem0.zb, step: dem0.step });
   const HWs = new Float32Array(N).fill(HW);
   { const near = q => { let bi = 0, bd = 1e18; for (let i = 0; i < N; i++) { const d = (X[i] - q[0]) * (X[i] - q[0]) + (Z[i] - q[1]) * (Z[i] - q[1]); if (d < bd) { bd = d; bi = i; } } return bd < 100 ? bi : -1; };
     for (const f of feats) { if (f.k !== 'r' || f.t.oneway !== 'yes' || !/Pikes Peak/.test(f.t.name || '')) continue; const a = near(f.p[0]), b = near(f.p[f.p.length - 1]); if (a < 0 || b < 0) continue;
@@ -349,7 +365,7 @@ function buildTrack(src, isStd) {
     for (let i = 0; i < N; i++) for (let k = 0; k < NV; k++) {
       const side = k < HV ? -1 : 1, d = DG[k < HV ? HV - 1 - k : k - HV]; prof(i, side, d, o2);
       const x = X[i] + CH[i] * o2[0], z = Z[i] - SH[i] * o2[0]; let y = Y[i] + o2[1];
-      if (d >= 4) { hPoint(x, z, i); y = hp.h - (d > 20 ? 3 : 0) - 8 * (1 - sstep(HW + 1, HW + 4, hp.fd)); }
+      if (d === 1.6 && siteAt(x, z) > 0.3) y = Y[i]; if (d >= 4) { hPoint(x, z, i); y = hp.h - (d > 20 ? 3 : 0) - 8 * (1 - sstep(HW + 1, HW + 4, hp.fd)); }
       const b = (i * NV + k) * 9; vtx[b] = x; vtx[b + 1] = y; vtx[b + 2] = z; vtx[b + 6] = o2[0] + side * (HW - HWs[i]); vtx[b + 7] = i * SEG; vtx[b + 8] = SURF[i] + (HWs[i] < HW - 0.5 ? 0.3 : 0);
     }
     for (let i = 0; i < N; i++) for (let k = 0; k < NV; k++) {
@@ -384,9 +400,9 @@ function buildTrack(src, isStd) {
     // --- real-world features near the course: side roads, parking areas, buildings, parked spectator cars
     const ground = (x, z) => { hPoint(x, z, -1); return hp.d < HW + 24 ? hp.h : gridH(x, z); };
     const blockCells = new Set(), rck = (x, z) => Math.floor(x / 3) * 65536 + Math.floor(z / 3), block = (x, z, r) => { for (let a = -r; a <= r; a += 3) for (let b = -r; b <= r; b += 3) blockCells.add(rck(x + a, z + b)); };
-    const blockedAt = (x, z) => blockCells.has(rck(x, z)) || (pads.length > 0 && padAt(x, z) > 0);
+    const blockedAt = (x, z) => siteAt(x, z) > 0.25 || blockCells.has(rck(x, z)) || (pads.length > 0 && padAt(x, z) > 0);
     const sideRoads = [];
-    for (const f of feats) { if (f.k !== 'r' || f.p.length < 2) continue; const pts = [];
+    for (const f of feats) { if (f.k !== 'r' || f.p.length < 2 || f.t.site) continue; const pts = [];
       for (let q = 1; q < f.p.length; q++) { const a = f.p[q - 1], b = f.p[q], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 3)); for (let k = q === 1 ? 0 : 1; k <= n; k++) pts.push([lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n)]); }
       const run = []; for (const p of pts) { hPoint(p[0], p[1], -1); const ok = hp.d > HW + 1.2 && hp.d < 150; run.push(ok); if (ok) block(p[0], p[1], 3); }
       sideRoads.push({ t: f.t, pts, run }); }
@@ -396,6 +412,12 @@ function buildTrack(src, isStd) {
       if (best && best.v1 - best.v0 > best.u1 - best.u0) { const b = best; best = { A: b.A, ax: b.az, az: -b.ax, u0: b.v0, u1: b.v1, v0: -b.u1, v1: -b.u0 }; }   // u is the long axis
       return best; };
     const cars = [], addCar = (x, z, yaw, seed) => { cars.push([x, z, yaw, seed]); block(x, z, 3); };
+    for (const s of sites) { for (const q of s.d.cars) { const a = s.w([q[0] - q[2] * 3, q[1] - q[3] * 3]), b = s.w([q[0] + q[2] * 3, q[1] + q[3] * 3]), sd = q[0] * 1.31 + q[1] * 2.17; addCar((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1]) + (hash(sd * 1.7) < 0.5 ? Math.PI : 0), sd); }
+      s.tr = []; for (const [l, sh] of [[s.d.trees, 0], [s.d.shrubs, 1]]) for (const q of l) { const p = s.w(q); let bi = 0, bd = 1e18; for (let i = 0; i < N; i++) { const e = (X[i] - p[0]) * (X[i] - p[0]) + (Z[i] - p[1]) * (Z[i] - p[1]); if (e < bd) { bd = e; bi = i; } } s.tr.push([Math.min(bi, N - 2) / 48 | 0, p[0], p[1], sh ? 0.8 + 0.4 * hash(q[1]) : q[2], sh || q[2] < 4 ? 5 : hash(q[0]) * 2.99 | 0]); }
+      // every tree found in the aerial photo, within 150 m of the road
+      if (s.d.wood) { const u = atob(s.d.wood), n = u.length / 5, B_ = k => u.charCodeAt(k), a = s.w([0, 0]), b = s.w(s.d.photo_size); s.px = [a[0], b[0], b[1], a[1]]; for (let k = 0; k < n; k++) { const o = k * 5, px = B_(o) | B_(o + 1) << 8, py = B_(o + 2) | B_(o + 3) << 8, p = s.w([px, py]); if (siteAt(p[0], p[1]) > 0.25) continue;
+        let bi = 0, bd = 1e18; for (let i = 0; i < N; i += 3) { const e = (X[i] - p[0]) * (X[i] - p[0]) + (Z[i] - p[1]) * (Z[i] - p[1]); if (e < bd) { bd = e; bi = i; } } if (bd > 150 * 150) continue; hPoint(p[0], p[1], -1); if (hp.d < HW + 3) continue; const r = B_(o + 4) / 40, q3 = hash(px * 1.7 + py * 3.1); s.tr.push([Math.min(bi, N - 2) / 48 | 0, p[0], p[1], 3.5 + r * 2.4 + q3 * 3, q3 * 37 % 1 * 2.2 | 0]); } } }
+    const inPhoto = (x, z) => { for (const s of sites) if (s.px && x > s.px[0] && x < s.px[1] && z > s.px[2] && z < s.px[3]) return true; return false; };
     const gcA = SPECTATE.find(a => a[1] === 'Glen Cove'), gcI = gcA && vegAt ? Math.min(N - 1, Math.round(gcA[0] * MI / SEG)) : -1;
     for (const P of pads) { if (P.k !== 'p') continue; if (gcI >= 0 && P.t.parking !== 'surface' && Math.hypot((P.x0 + P.x1) / 2 - X[gcI], (P.z0 + P.z1) / 2 - Z[gcI]) < 230) continue;   // at Glen Cove cars use the main lot only
       const o = obb(P.p); if (!o) continue; const wide = o.v1 - o.v0, par = wide < 5.2; let n = 0;
@@ -414,6 +436,7 @@ function buildTrack(src, isStd) {
     const inst = [], rocks = [], shad = [], CHN = 48, chunks = [], SL = vegAt ? 24 : 18;
     for (let c = 0; c * CHN < N - 1; c++) {
       const i0 = c * CHN, i1 = Math.min(N - 1, i0 + CHN), mid = (i0 + i1) >> 1, no = inst.length / 6, ro = rocks.length / 6, so = shad.length / 6;
+      for (const s_ of sites) for (const q of s_.tr) if (q[0] === c) { const y = ground(q[1], q[2]); if (y === y) { inst.push(q[1], y - 0.05, q[2], q[4] === 5 ? Math.min(q[3], 1.8) : q[3], q[4], 0.9 + 0.2 * hash(q[1])); shad.push(q[1], y, q[2], q[4] === 5 ? 0.9 : 1.8, 0, 0); } }
       for (let i = i0; i < i1; i++) for (let k = 0; k < SL; k++) {
         const s = i * SL + k + 0.5, side = k & 1 ? 1 : -1, r1 = hash(s * 3.3 + 101), r2 = hash(s * 5.9 + 102), r3 = hash(s * 7.1 + 103), r4 = hash(s * 11.9 + 104);
         let h = 0, kind = 0, d = 0;
@@ -423,6 +446,7 @@ function buildTrack(src, isStd) {
         else if (r1b > 0.72) { kind = r4 > 0.45 ? 8 : 5; h = kind === 8 ? 0.35 + r3 * 0.4 : 0.5 + r3 * 0.9; d = 2.0 + r2 * r2 * 16; }
         if (!h) continue;
         const al = (hash(s * 9.7) - 0.5) * SEG, off = side * (HW + d), x = X[i] + CH[i] * off + SH[i] * al, z = Z[i] - SH[i] * off + CH[i] * al;
+        if (h > 0 && kind <= 4 && inPhoto(x, z)) continue;                  // real trees from the photo stand here instead
         if (blockedAt(x, z)) continue;                                      // not on side roads, parking areas, buildings or parked cars
         hPoint(x, z, -1); if (hp.d < HW + (h > 3 ? 3.2 : 1.8)) continue;   // never on or over any stretch of road
         const y = hp.d < HW + 16 ? hp.h : gridH(x, z); if (!(y === y)) continue;
@@ -441,7 +465,7 @@ function buildTrack(src, isStd) {
     const sv = (i, k, up) => { const b = (i * NV + k) * 9; return [vtx[b], vtx[b + 1] + up, vtx[b + 2]]; };
     const post = (p, w, h0, h1, col, hd) => { for (const a of [hd, hd + Math.PI / 2]) { const dx = Math.cos(a) * w / 2, dz = -Math.sin(a) * w / 2; quad([p[0] - dx, p[1] + h0, p[2] - dz], [p[0] + dx, p[1] + h0, p[2] + dz], [p[0] + dx, p[1] + h1, p[2] + dz], [p[0] - dx, p[1] + h1, p[2] - dz], col); } };
     for (let i = 0; i < N - 1; i++) for (let sd = 0; sd < 2; sd++) {
-      const k = sd ? HV + 1 : HV - 2, bit = sd ? 2 : 1;
+      const k = sd ? HV + 1 : HV - 2, bit = sd ? 2 : 1; { const p = sv(i, k, 0); if (siteAt(p[0], p[2]) > 0.75) continue; }
       if (RAIL[i] & RAIL[i + 1] & bit) { quad(sv(i, k, 0.44), sv(i + 1, k, 0.44), sv(i + 1, k, 0.6), sv(i, k, 0.6), [0.5, 0.52, 0.54]); quad(sv(i, k, 0.6), sv(i + 1, k, 0.6), sv(i + 1, k, 0.78), sv(i, k, 0.78), [0.72, 0.74, 0.76]); if (i % 2 === 0) post(sv(i, k, 0), 0.13, 0, 0.8, [0.36, 0.33, 0.3], HD[i]); }
       else if (i % 6 === 0 && !(RAIL[i] & bit)) { const p = sv(i, k, 0); if (Y[i] > 3560) { post(p, 0.07, 0, 2.6, [0.92, 0.42, 0.1], HD[i]); post(p, 0.08, 2.1, 2.3, [0.95, 0.95, 0.92], HD[i]); } else { post(p, 0.09, 0, 0.85, [0.9, 0.9, 0.88], HD[i]); post(p, 0.1, 0.85, 1.02, [0.8, 0.2, 0.14], HD[i]); } }
     }
@@ -466,6 +490,10 @@ function buildTrack(src, isStd) {
       quad(C(hu + 0.04, -0.55, 0.3), C(hu + 0.04, 0.55, 0.3), C(hu + 0.04, 0.55, Math.min(2.4, wh * 0.8)), C(hu + 0.04, -0.55, Math.min(2.4, wh * 0.8)), [0.2, 0.13, 0.09]); };
     for (const P of pads) { if (P.k !== 'b') continue; const o = obb(P.p); if (!o) continue; const um = (o.u0 + o.u1) / 2, vm = (o.v0 + o.v1) / 2, hu = (o.u1 - o.u0) / 2, hv = (o.v1 - o.v0) / 2, big = hu > 14, stone = /Summit|Visitor/.test(P.t.name || '');
       house(um * o.ax + vm * o.az, um * o.az - vm * o.ax, o.ax, o.az, hu, hv, big ? 6 : 3.3, stone ? 1.2 : Math.min(2.4, hv * 0.75), stone ? [0.52, 0.5, 0.47] : [0.44, 0.31, 0.2], stone ? [0.3, 0.31, 0.33] : [0.13, 0.4, 0.27], true); }
+    // traced places: buildings, patio and its red umbrellas
+    for (const s of sites) { for (const h of s.d.houses) { const o = obb(h.p.map(s.w)), um = (o.u0 + o.u1) / 2, vm = (o.v0 + o.v1) / 2, hu = (o.u1 - o.u0) / 2, hv = (o.v1 - o.v0) / 2, cx_ = um * o.ax + vm * o.az, cz_ = um * o.az - vm * o.ax; house(cx_, cz_, o.ax, o.az, hu, hv, h.wall, h.rise, h.wc, h.rc, true); s.solid.push([cx_, cz_, o.ax, o.az, hu + 0.9, hv + 0.9]); }
+      if (s.d.patio) { const p = s.d.patio.map(s.w), y = Math.max(...p.map(q => ground(q[0], q[1]))) + 0.12, V3 = q => [q[0], y, q[1]]; for (let i = 1; i < p.length - 1; i++) tri(V3(p[0]), V3(p[i]), V3(p[i + 1]), [0.66, 0.58, 0.50]); for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; quad([a[0], y - 1.5, a[1]], [b[0], y - 1.5, b[1]], [b[0], y, b[1]], [a[0], y, a[1]], [0.5, 0.45, 0.4]); }
+        for (const t_ of s.d.tables) { const q = s.w(t_), P3 = (a, r, h) => [q[0] + Math.cos(a) * r, y + h, q[1] + Math.sin(a) * r]; post([q[0], y, q[1]], 0.07, 0, 2.5, [0.7, 0.7, 0.7], 0); for (let k = 0; k < 8; k++) { const a = k * 0.7854, b = a + 0.7854; tri(P3(a, 1.25, 2.05), P3(b, 1.25, 2.05), [q[0], y + 2.6, q[1]], [0.72, 0.1, 0.08]); tri(P3(a, 0.6, 0.75), P3(b, 0.6, 0.75), [q[0], y + 0.75, q[1]], [0.55, 0.42, 0.3]); } } } }
     // the small check-station hut between the two lanes where the road splits
     { const ow = feats.filter(f => f.k === 'r' && f.t.oneway === 'yes' && /Pikes Peak/.test(f.t.name || '')); if (ow.length === 2) { let sx = 0, sz = 0, n = 0; for (const f of ow) for (const p of f.p) { sx += p[0]; sz += p[1]; n++; } sx /= n; sz /= n;
         let bi = 0, bd = 1e18; for (let i = 0; i < N; i++) { const d = (X[i] - sx) * (X[i] - sx) + (Z[i] - sz) * (Z[i] - sz); if (d < bd) { bd = d; bi = i; } }
@@ -496,7 +524,7 @@ function buildTrack(src, isStd) {
     }
     glm = { vtx, idx, rocks: new Float32Array(rocks.length ? rocks : 6), shad: new Float32Array(shad.length ? shad : 6), inst: new Float32Array(inst), props: new Float32Array(pr), chunks, tiles, vis: new Int32Array(chunks.length), real: !!dem, grid: { gx0, gz0, gs, GW, GH, gid, base, NV, ng, nf } };
   }
-  return { glm, HWs, N, X, Z, Y, HD, SH, CH, GR, CV, CM, CS, SURF, TD, CN, VERT, TREE, RAIL, len, isStd, key: isStd ? 'std3' : 'gpx' + N,
+  return { glm, HWs, sites, siteAt, N, X, Z, Y, HD, SH, CH, GR, CV, CM, CS, SURF, TD, CN, VERT, TREE, RAIL, len, isStd, key: isStd ? 'std3' : 'gpx' + N,
     startD: 40, finishD: len - 45, splits: [0.499 * len, 0.749 * len], mm, mw, mh, mapX, mapY, lms };
 }
 
@@ -570,19 +598,22 @@ function physStep(dt) {
   const bx = lerp(T.X[i], T.X[j], t), bz = lerp(T.Z[i], T.Z[j], t);
   c.lat = (c.x - bx) * ch - (c.z - bz) * sh; c.y = lerp(T.Y[i], T.Y[j], t); c.dist = (i + t) * SEG;
   const grade = lerp(T.GR[i], T.GR[j], t), cs = lerp(T.CS[i], T.CS[j], t);
-  const HWi = T.HWs[i], al = Math.abs(c.lat), surf = al <= HWi ? (S.mixed ? T.SURF[i] : 0) : al <= HWi + 1.6 ? 1 : 2, ty = TYRE[surf]; c.surf = surf;
+  const HWi = T.HWs[i], al = Math.abs(c.lat), pv = al > HWi && T.siteAt ? T.siteAt(c.x, c.z) : -1, surf = pv > 0.75 ? 0 : pv > 0.3 ? 1 : al <= HWi ? (S.mixed ? T.SURF[i] : 0) : al <= HWi + 1.6 ? 1 : 2, ty = TYRE[surf]; c.surf = surf;
   // grip varies within a surface: loose and hard-packed patches on gravel, dust along the edges of the tarmac
   let gfS = 1; c.sname = ty.name;
   if (surf === 1 && al <= HWi) { gfS = 1 + 0.28 * (vnoise(c.dist / 19) - 0.5); if (gfS < 0.95) c.sname = 'LOOSE GRAVEL'; else if (gfS > 1.06) c.sname = 'HARD-PACK'; }
   else if (surf === 0 && al > HWi - 0.9) { gfS = 1 - 0.13 * (al - (HWi - 0.9)) / 0.9; c.sname = 'DUSTY EDGE'; }
   // --- edges: guard rail, cut bank on the uphill side, or a drop on the downhill side
-  const sg = c.lat > 0 ? 1 : -1, sideS = sg * cs, rail = T.RAIL[i] & (sg > 0 ? 2 : 1), wallAt = rail ? HWi + 1.2 : sideS > 0.2 ? HWi + 2.3 : 0;
+  const sg = c.lat > 0 ? 1 : -1, sideS = sg * cs, rail = T.RAIL[i] & (sg > 0 ? 2 : 1), wallAt = pv > 0.3 ? 0 : rail ? HWi + 1.2 : sideS > 0.2 ? HWi + 2.3 : 0;
   if (wallAt && al > wallAt) {
     const sp = Math.sin(c.psi), cp = Math.cos(c.psi);
     let wx = c.vx * sp + c.vy * cp, wz = c.vx * cp - c.vy * sp; const vn = (wx * ch - wz * sh) * sg;
     if (vn > 0) { wx -= 1.25 * vn * sg * ch; wz += 1.25 * vn * sg * sh; const k = 1 - Math.min(0.5, vn * 0.05); wx *= k; wz *= k; c.vx = wx * sp + wz * cp; c.vy = wx * cp - wz * sp; c.r *= 0.6; if (vn > 1.5) { c.hitT = 0.35; flash(rail ? 'Rail!' : 'Bank!', 1); } }
     const over = al - wallAt; c.x -= sg * over * ch; c.z += sg * over * sh;
-  } else if (al > HWi + 15) { if (run.state !== 'done') { resetToRoad(); flash('Off the mountain — reset', 2.5); } return; }
+  } else if (al > HWi + (pv >= 0 ? 60 : 15)) { if (run.state !== 'done') { resetToRoad(); flash('Off the mountain — reset', 2.5); } return; }
+  // buildings at traced places are solid
+  if (pv >= 0) for (const s of T.sites) for (const b of s.solid) { const dx = c.x - b[0], dz = c.z - b[1], u = dx * b[2] + dz * b[3], v = dx * b[3] - dz * b[2], pu = b[4] - Math.abs(u), pw = b[5] - Math.abs(v); if (pu <= 0 || pw <= 0) continue;
+    const sgu = u < 0 ? -1 : 1, sgv = v < 0 ? -1 : 1, nx = pu < pw ? b[2] * sgu : b[3] * sgv, nz = pu < pw ? b[3] * sgu : -b[2] * sgv, m = Math.min(pu, pw); c.x += nx * m; c.z += nz * m; const sp = Math.sin(c.psi), cp = Math.cos(c.psi); let wx = c.vx * sp + c.vy * cp, wz = c.vx * cp - c.vy * sp; const vn = wx * nx + wz * nz; if (vn < 0) { wx -= 1.2 * vn * nx; wz -= 1.2 * vn * nz; const k = 1 - Math.min(0.6, -vn * 0.06); wx *= k; wz *= k; c.vx = wx * sp + wz * cp; c.vy = wx * cp - wz * sp; c.r *= 0.5; if (vn < -1.5) { c.hitT = 0.35; flash('Building!', 1); } } }
   // --- inputs
   let thr = inp.thr, brk = inp.brk;
   if (run.state === 'done') { thr = 0; brk = 0.6; }
@@ -1055,7 +1086,7 @@ out vec3 vW; out vec3 vN; out vec3 vI; out vec2 vR;
 void main(){ vW = aPos; vN = aNrm; vI = aInfo; vR = aPos.xz - uOrg; gl_Position = uVP * vec4(aPos, 1.0); }`,
   terF: `#version 300 es
 precision highp float;
-in vec3 vW; in vec3 vN; in vec3 vI; in vec2 vR; uniform float uMixed; out vec4 o;
+in vec3 vW; in vec3 vN; in vec3 vI; in vec2 vR; uniform float uMixed; uniform sampler2D uSiteT; uniform vec4 uSite; uniform float uSiteS; out vec4 o;
 ${NOISE_GLSL}${LIGHT_GLSL}
 const float HW = ${HW.toFixed(2)};
 void main(){
@@ -1071,7 +1102,7 @@ void main(){
   vec3 duff = mix(vec3(0.21, 0.22, 0.14), vec3(0.38, 0.32, 0.24), n2 * 0.6 + n3 * 0.4);
   vec3 tund = mix(vec3(0.35, 0.35, 0.23), vec3(0.58, 0.51, 0.38), n1 * 0.5 + n2 * 0.3 + n3 * 0.2);
   vec3 soil = mix(tund, mix(grass, duff, smoothstep(7.0, 22.0, au + n2 * 6.0)), td);
-  soil = mix(soil, vec3(0.50, 0.42, 0.33), 0.55 * smoothstep(0.55, 0.78, n3 * 0.45 + n1 * 0.55));                 // bare earth between the grass
+  soil = mix(soil, vec3(0.52, 0.44, 0.34) * (0.85 + 0.3 * n2), 0.25 + 0.6 * smoothstep(0.32, 0.68, n3 * 0.35 + n1 * 0.65));                 // bare earth between the grass
   vec3 rock = mix(vec3(0.47, 0.38, 0.34), vec3(0.72, 0.62, 0.56), n2 * 0.45 + n3 * 0.3 + n4 * 0.25);
   rock *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.05, abs(n3 - 0.5))) * lod2 * f3;
   float rk = smoothstep(0.26, 0.46, slope + (n2 - 0.5) * 0.22);
@@ -1086,7 +1117,8 @@ void main(){
   // ---- shoulder
   vec3 sh = vec3(0.56, 0.51, 0.44) * (0.72 + 0.4 * n5 + 0.16 * n3);
   // ---- road
-  float aa = fwidth(u) * 1.2 + 1e-4, s = vI.y, sa = fwidth(s) + 1e-4;
+  float aa = fwidth(u) * 1.2 + 1e-4, s = au > 29.0 ? uSiteS : vI.y, sa = fwidth(s) + 1e-4;
+  vec2 sq = vec2(vW.x - uSite.x, uSite.y - vW.z) * uSite.zw, sb = min(sq, 1.0 - sq); vec4 sm = texture(uSiteT, clamp(sq, 0.0, 1.0)); float site = uSite.z > 0.0 ? smoothstep(0.0, 0.02, min(sb.x, sb.y)) : 0.0;   // traced place: the ground map decides what is tarmac, earth and paint
   // resurfaced stretches: each has its own age, from fresh black to weathered grey, with a hard joint between them
   float age = h2(ivec2(int(floor(s / 310.0)), 7)) * 0.6 + h2(ivec2(int(floor((s + 140.0) / 870.0)), 3)) * 0.4;
   vec3 asp = mix(vec3(0.175, 0.175, 0.19), vec3(0.345, 0.34, 0.335), age) * (0.8 + 0.4 * n5) * (0.9 + 0.2 * n2) * (0.94 + 0.12 * n4);
@@ -1094,7 +1126,7 @@ void main(){
   asp *= 1.0 - 0.12 * (exp(-pow((au - 0.95) / 0.34, 2.0)) + exp(-pow((au - 2.7) / 0.4, 2.0)));               // wheel paths
   asp *= 1.0 - 0.06 * exp(-pow((au - 1.85) / 0.25, 2.0));                                                    // oil strip mid-lane
   ivec2 pc = ivec2(int(floor(s / 11.0)), int(floor((u + 20.0) / 1.85)));                                     // square repair patches
-  float pm = step(0.945, h2(pc)) * step(abs(fract(s / 11.0) - 0.5), 0.18 + 0.27 * h2(pc + ivec2(5, 9)));
+  float pm = step(0.945, h2(pc)) * step(abs(fract(s / 11.0) - 0.5), 0.18 + 0.27 * h2(pc + ivec2(5, 9))) * step(au, 29.0);
   asp = mix(asp, vec3(0.15, 0.15, 0.16) * (0.85 + 0.3 * n5), pm * 0.8);
   // tar-sealed cracks: across the road, along the centre joint, and wandering
   float tc = floor(s / 7.0), tp = (fract(s / 7.0) - 0.5) * 7.0 + (n2 - 0.5) * 0.6 + (h2(ivec2(int(tc), 11)) - 0.5) * 4.0;
@@ -1103,18 +1135,20 @@ void main(){
   float wcr = (1.0 - smoothstep(0.0, 0.012 + aa * 0.4, abs(n3 - 0.5))) * smoothstep(0.55, 0.7, n1) * smoothstep(0.42, 0.62, n2) * (0.25 + 0.6 * age);
   float crk = max(max(tcr, lcr * 0.8), wcr) * lod; asp *= 1.0 - 0.55 * crk;
   float wear = 0.5 + 0.5 * smoothstep(0.25, 0.6, n4 * 0.6 + n2 * 0.4);                                       // paint worn thin in places
-  float yl = (1.0 - smoothstep(0.05 - aa, 0.05 + aa, abs(au - 0.13))) * wear * (1.0 - 0.3 * age) * (1.0 - one);   // no centre line where the road is a single lane
-  float wl = (1.0 - smoothstep(0.06 - aa, 0.06 + aa, abs(au - (HW - 0.3)))) * wear;
+  float yl = (1.0 - smoothstep(0.05 - aa, 0.05 + aa, abs(au - 0.13))) * wear * (1.0 - 0.3 * age) * (1.0 - one) * (1.0 - site);   // no centre line where the road is a single lane
+  float wl = (1.0 - smoothstep(0.06 - aa, 0.06 + aa, abs(au - (HW - 0.3)))) * wear * (1.0 - site);
   asp = mix(asp, vec3(0.82, 0.62, 0.10), yl * 0.95); asp = mix(asp, vec3(0.84, 0.84, 0.82), wl * 0.88);
-  asp = mix(asp, vec3(0.50, 0.45, 0.38) * (0.7 + 0.5 * n5), smoothstep(HW - 1.0, HW, au + (n3 - 0.5) * 0.8 + (n1 - 0.5) * 0.7) * 0.55);   // grit washed onto the edges
+  asp = mix(asp, vec3(0.50, 0.45, 0.38) * (0.7 + 0.5 * n5), smoothstep(HW - 1.0, HW, au + (n3 - 0.5) * 0.8 + (n1 - 0.5) * 0.7) * 0.55 * (1.0 - site));   // grit washed onto the edges
   vec3 grv = vec3(0.61, 0.53, 0.40) * (0.62 + 0.5 * n5 + 0.26 * n4) * (0.88 + 0.24 * n2);
   grv *= 1.0 - 0.17 * exp(-pow((au - 1.7) / 0.5, 2.0));
   vec3 road = mix(asp, grv, smoothstep(0.4, 0.6, gr));
   // ---- combine across the section
   vec3 col = mix(road, sh, smoothstep(HW - aa - 0.04, HW + aa + 0.04, au + (n4 - 0.5) * 0.12));
   col = mix(col, ter, smoothstep(HW + 1.0, HW + 2.1, au + (n3 - 0.5) * 0.9));
+  float sp_ = smoothstep(0.60, 0.80, sm.r), sd_ = smoothstep(0.12, 0.42, sm.r + (n3 - 0.5) * 0.22);
+  if (site > 0.0) { vec3 a2 = mix(asp, vec3(0.84, 0.84, 0.82), sm.g * wear * 0.9 * sp_); a2 = mix(a2, vec3(0.82, 0.62, 0.10), sm.b * wear * 0.95 * sp_); vec3 ea = mix(vec3(0.47, 0.41, 0.33), vec3(0.58, 0.51, 0.42), n1 * 0.6 + n2 * 0.4) * (0.74 + 0.36 * n5 + 0.16 * n3); col = mix(col, mix(mix(ter, ea, sd_), a2, sp_), site); }
   // ---- bumps: height of the fine relief for whatever is on top here
-  vec3 V = normalize(uCam - vW); float onR = 1.0 - smoothstep(HW - 0.1, HW + 0.3, au), onT = smoothstep(HW + 1.0, HW + 2.1, au + (n3 - 0.5) * 0.9), gv = smoothstep(0.4, 0.6, gr);
+  vec3 V = normalize(uCam - vW); float onR = 1.0 - smoothstep(HW - 0.1, HW + 0.3, au), onT = smoothstep(HW + 1.0, HW + 2.1, au + (n3 - 0.5) * 0.9), gv = smoothstep(0.4, 0.6, gr) * (1.0 - site); onR = mix(onR, sp_, site); onT = mix(onT, 1.0 - sd_, site);
   float hR = mix(n5 * 0.003 + n4 * 0.006 - crk * 0.014 + pm * 0.006, n5 * 0.03 + n4 * 0.05, gv), hS = n5 * 0.018 + n4 * 0.04, hT = mix(n4 * 0.026 + n5 * 0.008 + n3 * 0.09, n3 * 0.34 + n4 * 0.16 + n5 * 0.04, rk) * (1.0 - 0.8 * snow);
   float hh = mix(mix(hS, hR, onR), hT, onT); vec3 nb = lod2 > 0.0 ? normalize(mix(n, bump(vW, n, hh), clamp(1.3 - dist / 170.0, 0.0, 1.0))) : n;
   // ---- light: sun with real shadows, sky from above, warm bounce from the ground
@@ -1337,6 +1371,8 @@ function glUpload(T) {
   const hv = gl.createVertexArray(); gl.bindVertexArray(hv); gl.bindBuffer(gl.ARRAY_BUFFER, cb); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const hb = mk(gl.ARRAY_BUFFER, m.shad); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2); gl.vertexAttribDivisor(1, 1); gl.vertexAttribDivisor(2, 1);
   const sv = gl.createVertexArray(); gl.bindVertexArray(null);
+  for (const s of T.sites || []) { const x = s.tex = gl.createTexture(), an = gl.getExtension('EXT_texture_filter_anisotropic'); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, s.cv); gl.generateMipmap(gl.TEXTURE_2D); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.activeTexture(gl.TEXTURE0); }
   glBuf = { tv, pv, iv, sv, nb, rv, rb, hv, hb, bufs: [vb, ib, pb, cb, nb, rm, rb, hb], vaos: [tv, pv, iv, sv, rv, hv] };
 }
 const VPm = new Float32Array(16), RTm = new Float32Array(9);
@@ -1497,6 +1533,8 @@ function drawGL() {
   let P = PRG.ter; gl.useProgram(P.p); useLight(P); gl.bindVertexArray(glBuf.tv);
   const ox = Math.floor(cam.x / 64) * 64, oz = Math.floor(cam.z / 64) * 64;
   gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform2f(P.u.uOrg, ox, oz); gl.uniform1f(P.u.uMixed, S.mixed ? 1 : 0);
+  { let b = null, bd = 900; for (const s of T.sites || []) { const e = Math.hypot((s.x0 + s.x1) / 2 - cam.x, (s.z0 + s.z1) / 2 - cam.z); if (e < bd) { bd = e; b = s; } } gl.uniform1i(P.u.uSiteT, 5); if (b) { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, b.tex); gl.activeTexture(gl.TEXTURE0);
+    if (b.s0 === undefined) { let m = 1e18; for (let i = 0; i < T.N; i++) { const e = (T.X[i] - (b.x0 + b.x1) / 2) ** 2 + (T.Z[i] - (b.z0 + b.z1) / 2) ** 2; if (e < m) { m = e; b.s0 = i * SEG; } } } gl.uniform4f(P.u.uSite, b.x0, b.z1, 1 / (b.x1 - b.x0), 1 / (b.z1 - b.z0)); gl.uniform1f(P.u.uSiteS, b.s0); } else gl.uniform4f(P.u.uSite, 0, 0, 0, 0); }
   for (let q = 0; q < nv; q++) { const ch = m.chunks[vis[q]]; gl.drawElements(gl.TRIANGLES, ch.ic, gl.UNSIGNED_INT, ch.io * 4); }
   for (let k = 0; k < m.tiles.length; k++) { const tl = m.tiles[k], dx = tl.x - cam.x, dz = tl.z - cam.z; if (dx * dx + dz * dz > tl.dm * tl.dm || dx * fx + dz * fz < -tl.r) continue; gl.drawElements(gl.TRIANGLES, tl.ic, gl.UNSIGNED_INT, tl.io * 4); }
   // rails, posts, gantries

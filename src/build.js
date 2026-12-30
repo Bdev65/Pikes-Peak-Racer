@@ -5,6 +5,14 @@ let t = fs.readFileSync(d + '/template.html', 'utf8');
 const course = JSON.parse(fs.readFileSync(data + 'course.json', 'utf8'));
 const places = fs.existsSync(data + 'places.json') ? JSON.parse(fs.readFileSync(data + 'places.json', 'utf8')) : [];
 
+// ---- places traced from aerial photos (src/sites): the course is moved onto the photographed road there
+const sites = fs.existsSync(d + '/sites') ? fs.readdirSync(d + '/sites').filter(f => /\.json$/.test(f) && !/\.trees\.json$/.test(f)).map(f => { const s = JSON.parse(fs.readFileSync(d + '/sites/' + f, 'utf8')), g = JSON.parse(fs.readFileSync(d + '/../' + s.photo, 'utf8'));
+  s.geo = [g.north, g.west, (g.north - g.south) / s.size[1], (g.east - g.west) / s.size[0]]; s.photo_size = s.size; const tf = d + '/sites/' + f.replace('.json', '.trees.json'); if (fs.existsSync(tf)) { const l = JSON.parse(fs.readFileSync(tf, 'utf8')), u = Buffer.alloc(l.length * 5); l.forEach((q, i) => { u.writeUInt16LE(q[0], i * 5); u.writeUInt16LE(q[1], i * 5 + 2); u[i * 5 + 4] = Math.round(q[2] * 40); }); s.wood = u.toString('base64'); } delete s.note; delete s.photo; delete s.size; return s; }) : [];
+for (const s of sites) { const ll = p => [s.geo[0] - p[1] * s.geo[2], s.geo[1] + p[0] * s.geo[3]], c = s.course.map(ll), k = Math.cos(c[0][0] * Math.PI / 180), near = p => { let b = 0, m = 1e9; course.forEach((q, i) => { const e = Math.hypot(q[0] - p[0], (q[1] - p[1]) * k); if (e < m) { m = e; b = i; } }); return b; };
+  const i0 = near(c[0]), i1 = near(c[c.length - 1]), old = course.slice(i0, i1 + 1), out = [], n = old.length - 1, L = [0]; for (let i = 1; i < c.length; i++) L.push(L[i - 1] + Math.hypot(c[i][0] - c[i - 1][0], (c[i][1] - c[i - 1][1]) * k));
+  for (let q = 0; q <= n; q++) { const x = q / n * L[L.length - 1]; let j = 1; while (j < L.length - 1 && L[j] < x) j++; const f = (x - L[j - 1]) / (L[j] - L[j - 1]); out.push([+(c[j - 1][0] + f * (c[j][0] - c[j - 1][0])).toFixed(6), +(c[j - 1][1] + f * (c[j][1] - c[j - 1][1])).toFixed(6), old[q][2]]); }
+  course.splice(i0, i1 - i0 + 1, ...out); delete s.course; console.log('site', s.name, 'replaces course points', i0, 'to', i1); }
+
 // ---- start line. The race starts at the highway's Mile 7 marker. OpenStreetMap has the Mile 8 marker but not Mile 7,
 // so the line is placed one mile of road below Mile 8. The game draws its start line 40 m into the course, so the
 // course is trimmed to begin 40 m before that point (this also drops the junction stub at the very start of the fetched road).
@@ -56,7 +64,8 @@ if (fs.existsSync(data + 'terrain.bin')) {
 }
 // ---- mapped features, tree map, spectator areas
 const rd = f => fs.existsSync(data + f) ? JSON.parse(fs.readFileSync(data + f, 'utf8')) : null;
-const feats = (rd('features.json') || []).map(f => ({ k: f.kind[0], t: f.tags, p: f.pts }));
+const inSite = p => sites.some(s => { const x = (p[1] - s.geo[1]) / s.geo[3], y = (s.geo[0] - p[0]) / s.geo[2]; return x > s.rect[0] - 5 && x < s.rect[2] + 5 && y > s.rect[1] - 5 && y < s.rect[3] + 5; });
+const feats = (rd('features.json') || []).filter(f => !f.pts.every(inSite)).map(f => ({ k: f.kind[0], t: f.tags, p: f.pts }));
 const vegSrc = rd('veg.json'), veg = vegSrc ? { step: vegSrc.step_m, half: vegSrc.half, stations: vegSrc.stations, course_m: vegSrc.course_m, trim: TRIM, b64: vegSrc.bits } : null;
 // spectator areas named in the hill climb's guides, placed by landmark or by the elevation the guides give
 const cumM = [0]; { const k = 111320 * Math.cos(course[0][0] * Math.PI / 180); for (let i = 1; i < course.length; i++) cumM.push(cumM[i - 1] + Math.hypot((course[i][1] - course[i - 1][1]) * k, (course[i][0] - course[i - 1][0]) * 111132)); }
@@ -65,5 +74,5 @@ const m9 = places.find(p => p.tags.highway === 'milestone' && p.tags.distance ==
 const spect = [[m9 ? m9.mile : null, '9 Mile'], [pick('Halfway Picnic Grounds'), 'Halfway Picnic Grounds'], [mileAtFt(10900), 'Ski Area'], [pick('Glen Cove', p => p.tags.place), 'Glen Cove'], [mileAtFt(11656), 'Cove Creek'], [pick("Devil's Playground", p => p.tags.amenity), "Devil's Playground"]].filter(a => a[0] != null).map(a => [+a[0].toFixed(3), a[1]]);
 console.log('spectator areas:', spect.map(a => a[1] + ' ' + a[0]).join(', '), '| features', feats.length, '| tree map', veg ? veg.stations + ' stations' : 'none');
 let s = '[\n'; for (let i = 0; i < course.length; i += 6) s += course.slice(i, i + 6).map(p => JSON.stringify(p)).join(',') + (i + 6 < course.length ? ',\n' : '\n'); s += ']';
-t = t.replace('/*COURSE*/', () => s).replace('/*LANDMARKS*/', () => JSON.stringify(lm)).replace('/*TERRAIN*/', () => terrain).replace('/*FEATURES*/', () => JSON.stringify(feats)).replace('/*VEG*/', () => JSON.stringify(veg)).replace('/*SPECTATE*/', () => JSON.stringify(spect));
+t = t.replace('/*COURSE*/', () => s).replace('/*LANDMARKS*/', () => JSON.stringify(lm)).replace('/*TERRAIN*/', () => terrain).replace('/*FEATURES*/', () => JSON.stringify(feats)).replace('/*SITES*/', () => JSON.stringify(sites)).replace('/*VEG*/', () => JSON.stringify(veg)).replace('/*SPECTATE*/', () => JSON.stringify(spect));
 fs.writeFileSync(d + '/../index.html', t); console.log('bytes', t.length);
