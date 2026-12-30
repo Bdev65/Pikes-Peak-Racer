@@ -188,6 +188,7 @@ function buildTrack(src, isStd) {
   function smooth(a, passes) { const n = a.length; for (let p = 0; p < passes; p++) { let prev = a[0]; for (let i = 1; i < n - 1; i++) { const c = a[i]; a[i] = (prev + 2 * c + a[i + 1]) / 4; prev = c; } } }
   let [fx, fz, fy] = resample(px, pz, py, pd, 2.5);
   smooth(fx, 6); smooth(fz, 6);
+  if (isStd) for (const a of [fx, fz]) { const n = a.length, b = new Float64Array(n); for (let q = 0; q < 60; q++) for (const w of [0.5, -0.53]) { for (let i = 1; i < n - 1; i++) b[i] = w * ((a[i - 1] + a[i + 1]) / 2 - a[i]); for (let i = 1; i < n - 1; i++) a[i] += b[i]; } }
   const fd = new Float64Array(fx.length); for (let i = 1; i < fx.length; i++) fd[i] = fd[i - 1] + Math.hypot(fx[i] - fx[i - 1], fz[i] - fz[i - 1]);
   const [X, Z, Y] = resample(fx, fz, fy, fd, SEG);
   const wf = resample(pw, pw, pw, pd, 2.5)[0], wide = resample(wf, wf, wf, fd, SEG)[0];
@@ -363,13 +364,13 @@ function buildTrack(src, isStd) {
     // --- exact height at any point near a road (same blend as the grid), plus distance to the nearest road
     const cell = 48, hgrid = new Map(), gk = (a, b) => (a + 8192) * 16384 + (b + 8192);
     for (let i = 0; i < N; i++) { const k = gk(Math.floor(X[i] / cell), Math.floor(Z[i] / cell)); let a = hgrid.get(k); if (!a) hgrid.set(k, a = []); a.push(i); }
-    const hp = { h: 0, d: 1e9, fd: 1e9 };
+    const hp = { h: 0, d: 1e9, fd: 1e9, i: 0 };
     const hPoint = (x, z, own) => { let sw = 0, sa = 0, sb = 0, md = 1e9, fd = 1e9; const c0 = Math.floor(x / cell), c1 = Math.floor(z / cell);
       for (let a = c0 - 1; a <= c0 + 1; a++) for (let b = c1 - 1; b <= c1 + 1; b++) { const l = hgrid.get(gk(a, b)); if (!l) continue; for (const j of l) {
         const dx = x - X[j], dz = z - Z[j], d2 = dx * dx + dz * dz, dist = Math.sqrt(d2), w = 1 / ((d2 + 9) * (d2 + 9)); sw += w;
         if (dem) { const r = ramp(dist + HW - HWs[j]); sa += w * (Y[j] - Y0 - r * demR[j]); sb += w * r; }
         else { const sd = dx * CH[j] - dz * SH[j] >= 0 ? 1 : 0; sa += w * (Y[j] - Y0 + offH(dist - HW, (sd ? 1 : -1) * CS[j], j, sd)); }
-        if (dist < md) md = dist; if (own >= 0 && Math.abs(j - own) > 14 && dist < fd) fd = dist; } }
+        if (dist < md) { md = dist; hp.i = j; } if (own >= 0 && Math.abs(j - own) > 14 && dist < fd) fd = dist; } }
       hp.h = sw > 0 ? Y0 + (dem ? sa + dem(x, z) * sb : sa) / sw : NaN; hp.d = md; hp.fd = fd; return hp; };
     const gridH = (x, z) => { const fa = (x - gx0) / gs, fb = (z - gz0) / gs, a = Math.floor(fa), b = Math.floor(fb); if (a < 0 || b < 0 || a >= GW - 1 || b >= GH - 1) return NaN; const n = b * GW + a, g0 = gid[n], g1 = gid[n + 1], g2 = gid[n + GW], g3 = gid[n + GW + 1]; if (g0 < 0 || g1 < 0 || g2 < 0 || g3 < 0) return NaN; const u = fa - a, v = fb - b; return lerp(lerp(HG[g0], HG[g1], u), lerp(HG[g2], HG[g3], u), v); };
     // --- far grid: the whole elevation model on a coarse lattice, eased onto the road where it passes near it
@@ -407,7 +408,12 @@ function buildTrack(src, isStd) {
     const tiles = [], TS = 24;
     for (let tb = 0; tb < GH - 1; tb += TS) for (let ta = 0; ta < GW - 1; ta += TS) { const io = idxR.length + idxA.length;
       for (let b = tb; b < Math.min(tb + TS, GH - 1); b++) for (let a = ta; a < Math.min(ta + TS, GW - 1); a++) { const n = b * GW + a, g0 = gid[n], g1 = gid[n + 1], g2 = gid[n + GW], g3 = gid[n + GW + 1]; if (g0 < 0 || g1 < 0 || g2 < 0 || g3 < 0) continue; idxA.push(base + g0, base + g2, base + g1, base + g1, base + g2, base + g3); }
-      const ic = idxR.length + idxA.length - io; if (ic) tiles.push({ x: gx0 + (ta + TS / 2) * gs, z: gz0 + (tb + TS / 2) * gs, r: TS * gs * 0.75, dm: 2800, io, ic }); }
+      const ic = idxR.length + idxA.length - io; if (ic) tiles.push({ x: gx0 + (ta + TS / 2) * gs, z: gz0 + (tb + TS / 2) * gs, r: TS * gs * 0.75, dm: 2800, io, ic });
+      if (ic) { const T_ = tiles[tiles.length - 1], i2 = idxR.length + idxA.length, G_ = (a, b) => gid[b * GW + a], x1 = Math.min(ta + TS, GW - 1), z1 = Math.min(tb + TS, GH - 1);      // the same tile at half detail, for when it is far away
+        for (let b = tb; b < z1; b += 2) for (let a = ta; a < x1; a += 2) { let all = a + 2 <= x1 && b + 2 <= z1; if (all) for (let k = 0; k < 9 && all; k++) { const g = G_(a + k % 3, b + (k / 3 | 0)); if (g < 0 || MDg[g] < 26) all = false; }
+          if (all) { const g0 = G_(a, b), g1 = G_(a + 2, b), g2 = G_(a, b + 2), g3 = G_(a + 2, b + 2); idxA.push(base + g0, base + g2, base + g1, base + g1, base + g2, base + g3); }
+          else for (let q_ = 0; q_ < 4; q_++) { const e = a + (q_ & 1), h = b + (q_ >> 1); if (e >= x1 || h >= z1) continue; const g0 = G_(e, h), g1 = G_(e + 1, h), g2 = G_(e, h + 1), g3 = G_(e + 1, h + 1); if (g0 < 0 || g1 < 0 || g2 < 0 || g3 < 0) continue; idxA.push(base + g0, base + g2, base + g1, base + g1, base + g2, base + g3); } }
+        T_.io2 = i2; T_.ic2 = idxR.length + idxA.length - i2; } }
     // --- far grid vertices and tiles (lowered where the fine grid covers it)
     if (far) { const { FW, FH, sx, sz, ox, oz, hh, md } = far, fb = base + ng, FT = 16;
       for (let b = 0; b < FH; b++) for (let a = 0; a < FW; a++) { const n = b * FW + a, h = hh[n], m = md[n], o = (fb + n) * 9;
@@ -459,7 +465,7 @@ function buildTrack(src, isStd) {
       for (let k = 0; k < n; k++) { const o = k * 5, x = x0 + (B_(o) | B_(o + 1) << 8) * sx, z = z0 - (B_(o + 2) | B_(o + 3) << 8) * sz; if (blockedAt(x, z)) continue; let bi = -1, bd = 150 * 150; const c0 = Math.floor(x / cell), c1 = Math.floor(z / cell);
         for (let rg = 1; rg <= 4 && bi < 0; rg += 3) for (let a = c0 - rg; a <= c0 + rg; a++) for (let b = c1 - rg; b <= c1 + rg; b++) { const l = hgrid.get(gk(a, b)); if (l) for (let q = 0; q < l.length; q += 2) { const j = l[q], e = (X[j] - x) * (X[j] - x) + (Z[j] - z) * (Z[j] - z); if (e < bd) { bd = e; bi = j; } } }
         if (bi < 0 || bd < (HWs[bi] + 2.8) * (HWs[bi] + 2.8)) continue; const y = ground(x, z); if (!(y === y) || y > 3585 + 95 * hash(k * 9.1)) continue; hPoint(x, z, -1);   // nothing but dark rocks above the treeline
-         if (hp.d < HW + 3) continue; const r = hash(k * 3.7 + 1), r2 = hash(k * 5.1 + 2), top = clamp((3640 - y) / 170, 0.35, 1), kd = y < 3150 && r2 < 0.1 ? 3 : top < 0.7 && r2 > 0.93 ? 4 : Math.min(2, r2 * 3.2 | 0), h = (kd === 3 ? 6 + r * 5 : 5.5 + r * 7 + B_(o + 4) / 255 * 3) * top;
+         if (hp.d < HWs[hp.i] + 3) continue; const r = hash(k * 3.7 + 1), r2 = hash(k * 5.1 + 2), top = clamp((3640 - y) / 170, 0.35, 1), kd = y < 3150 && r2 < 0.1 ? 3 : top < 0.7 && r2 > 0.93 ? 4 : Math.min(2, r2 * 3.2 | 0), h = (kd === 3 ? 6 + r * 5 : 5.5 + r * 7 + B_(o + 4) / 255 * 3) * top;
         const c = Math.min(bi, N - 2) / 48 | 0; (wood[c] = wood[c] || []).push([x, y, z, h, kd, 0.82 + 0.36 * hash(k * 7.3)]); }
       for (const l of wood) if (l) for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(hash(i * 1.91) * (i + 1)), q = l[i]; l[i] = l[j]; l[j] = q; } }
     // --- instances: x, y, z, height, kind, tint
@@ -479,7 +485,7 @@ function buildTrack(src, isStd) {
         const al = (hash(s * 9.7) - 0.5) * SEG, off = side * (HW + d), x = X[i] + CH[i] * off + SH[i] * al, z = Z[i] - SH[i] * off + CH[i] * al;
         if (!wood && kind <= 4 && inPhoto(x, z)) continue;                  // real trees from the photo stand here instead
         if (blockedAt(x, z)) continue;                                      // not on side roads, parking areas, buildings or parked cars
-        hPoint(x, z, -1); if (hp.d < HW + (h > 3 ? 3.2 : 1.8)) continue;   // never on or over any stretch of road
+        hPoint(x, z, -1); const rk_ = kind === 6 || kind === 7; if (rk_) h = Math.min(h, (hp.d - HWs[hp.i] - 2.6) / 0.85); if (rk_ ? h < 0.35 : hp.d < HWs[hp.i] + (h > 3 ? 3 : kind === 5 ? 2.2 + 0.6 * h : 2)) continue;   // never on or over any stretch of road
         const y = hp.d < HW + 16 ? hp.h : gridH(x, z); if (!(y === y)) continue;
         if (!vegAt && kind <= 4 && hash(s * 17.7) > (3585 - y) / 110) continue;       // no trees above the real tree line
         if (kind === 6 || kind === 7) { rocks.push(x, y + h * 0.16, z, h * 0.62, hash(s * 21.1) * 6.283, hash(s * 23.7)); if (h > 0.9) { let gx = (ground(x + 1.2, z) - y) / 1.2, gz = (ground(x, z + 1.2) - y) / 1.2; if (gx === gx && gz === gz) shad.push(x, y, z, h * 1.15, clamp(gx, -1.5, 1.5), clamp(gz, -1.5, 1.5)); } continue; }
@@ -620,15 +626,16 @@ function resetToRoad() { const v = Math.max(track.startD - 28, car.dist - 12); c
 function physStep(dt) {
   const T = track, c = car, P = CAR;
   // --- locate on course
-  let i = c.idx;
+  // (measured between the two cross-road lines at the samples either side, so moving to the next sample never makes it jump)
+  let i = c.idx, dir = 0;
   for (let n = 0; n < 60; n++) {
-    const al = (c.x - T.X[i]) * T.SH[i] + (c.z - T.Z[i]) * T.CH[i];
-    if (al > SEG && i < T.N - 2) i++; else if (al < 0 && i > 0) i--; else { c.t = clamp(al / SEG, 0, 1); break; }
+    const a0 = (c.x - T.X[i]) * T.SH[i] + (c.z - T.Z[i]) * T.CH[i], a1 = (T.X[i + 1] - c.x) * T.SH[i + 1] + (T.Z[i + 1] - c.z) * T.CH[i + 1];
+    if (a1 < 0 && i < T.N - 2 && dir >= 0) { i++; dir = 1; } else if (a0 < 0 && i > 0 && dir <= 0) { i--; dir = -1; } else { c.t = clamp(a0 / Math.max(1e-6, a0 + a1), 0, 1); break; }
   }
   c.idx = i; const t = c.t, j = i + 1;
   const hd = lerp(T.HD[i], T.HD[j], t), sh = Math.sin(hd), ch = Math.cos(hd);
   const bx = lerp(T.X[i], T.X[j], t), bz = lerp(T.Z[i], T.Z[j], t);
-  c.lat = (c.x - bx) * ch - (c.z - bz) * sh; c.y = lerp(T.Y[i], T.Y[j], t); c.dist = (i + t) * SEG;
+  c.lat = (c.x - bx) * ch - (c.z - bz) * sh; { const t2 = t * t, t3 = t2 * t; c.y = (2 * t3 - 3 * t2 + 1) * T.Y[i] + (t3 - 2 * t2 + t) * SEG * T.GR[i] + (3 * t2 - 2 * t3) * T.Y[j] + (t3 - t2) * SEG * T.GR[j]; } c.dist = (i + t) * SEG;
   const grade = lerp(T.GR[i], T.GR[j], t), cs = lerp(T.CS[i], T.CS[j], t);
   const HWi = T.HWs[i], al = Math.abs(c.lat), pv = al > HWi && T.siteAt ? T.siteAt(c.x, c.z) : -1, surf = pv > 0.75 ? 0 : pv > 0.3 ? 1 : al <= HWi ? (S.mixed ? T.SURF[i] : 0) : al <= HWi + 1.6 ? 1 : 2, ty = TYRE[surf]; c.surf = surf;
   // grip varies within a surface: loose and hard-packed patches on gravel, dust along the edges of the tarmac
@@ -761,7 +768,7 @@ const cv = $('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, sc = 1, qual = 1, cx = 0, cy = 0, f = 1;
 function resize() {
   const cw = window.innerWidth, chh = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
-  sc = Math.min(dpr, Math.sqrt(1.5e6 / (cw * chh))) * qual; W = cv.width = gcv.width = Math.round(cw * sc); H = cv.height = gcv.height = Math.round(chh * sc);
+  sc = Math.min(dpr, Math.sqrt((S.gfx === 2 ? 1.4e6 : 0.95e6) / (cw * chh))) * qual; W = cv.width = gcv.width = Math.round(cw * sc); H = cv.height = gcv.height = Math.round(chh * sc);
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => { setTimeout(resize, 120); setTimeout(resize, 450); });
@@ -1128,7 +1135,7 @@ void main(){
   float au = abs(u), td = clamp((3530.0 - vW.y) / 230.0, 0.0, 1.0), gr = floor(vI.z + 0.02) * uMixed, one = smoothstep(0.1, 0.25, fract(vI.z + 0.02)), dist = length(vW - uCam);
   vec3 n = normalize(vN);
   float lod = clamp(1.0 - dist / 110.0, 0.0, 1.0), lod2 = clamp(1.0 - dist / 500.0, 0.0, 1.0);
-  float n0 = vW.y > 3880.0 ? vn(vR, 0.03125) : 0.0, n1 = vn(vR, 0.125), n2 = vn(vR, 0.5), n3 = vn(vR, 2.0);
+  float n0 = vW.y > 3880.0 ? vn(vR, 0.03125) : 0.0, n1 = vn(vR, 0.125), n2 = vn(vR, 0.5), n3 = dist < 390.0 ? vn(vR, 2.0) : 0.5;
   float fp = 0.6 * max(length(dFdx(vR)), length(dFdy(vR)));      // metres of ground under one pixel: grain finer than that is averaged away instead of turning into dots
   float f3 = clamp(1.5 - dist / 260.0, 0.0, 1.0) * (1.0 - smoothstep(0.3, 0.8, fp * 2.0)); n2 = mix(0.5, n2, clamp(1.6 - dist / 900.0, 0.0, 1.0)); n3 = mix(0.5, n3, f3);
   float n4 = 0.5, n5 = 0.5; if (lod > 0.0) { n4 = mix(0.5, vn(vR, 8.0), lod * (1.0 - smoothstep(0.25, 0.7, fp * 8.0))); n5 = mix(0.5, vn(vR, 32.0), lod * lod * (1.0 - smoothstep(0.25, 0.7, fp * 32.0))); }
@@ -1152,34 +1159,38 @@ void main(){
   // forest seen from a distance, past where individual trees are drawn
   float cano = td * smoothstep(120.0, 190.0, au) * (1.0 - min(1.0, gw * 1.2)) * (1.0 - rk) * (1.0 - snow) * smoothstep(0.3, 0.55, n1 * 0.6 + n2 * 0.4 + 0.12);
   ter = mix(ter, vec3(0.075, 0.135, 0.08) * (0.7 + 0.6 * n2), cano);
+  float aa = fwidth(u) * 1.2 + 1e-4, s = au > 29.0 ? uSiteS : vI.y, sa = fwidth(vI.y) + 1e-4;
+  vec2 sq = vec2(vW.x - uSite.x, uSite.y - vW.z) * uSite.zw, sb = min(sq, 1.0 - sq); vec4 sm = textureLod(uSiteT, clamp(sq, 0.0, 1.0), 0.0); float site = uSite.z > 0.0 ? smoothstep(0.0, 0.02, min(sb.x, sb.y)) : 0.0;   // traced place: the ground map decides what is tarmac, earth and paint
+  // distant hillside: nothing below matters any more, so light it and stop
+  if (dist > 230.0 && au > 29.0 && site == 0.0) { vec2 sf = sunlight(vW, n); o = vec4(finish(lin(ter) * (ambient(n) * 0.95 + SUNC * sf.x * max(dot(n, uSun), 0.0)), vW), 1.0); return; }
   // ---- shoulder
   vec3 sh = vec3(0.56, 0.51, 0.44) * (0.72 + 0.4 * n5 + 0.16 * n3);
   // ---- road
-  float aa = fwidth(u) * 1.2 + 1e-4, s = au > 29.0 ? uSiteS : vI.y, sa = fwidth(s) + 1e-4;
-  vec2 sq = vec2(vW.x - uSite.x, uSite.y - vW.z) * uSite.zw, sb = min(sq, 1.0 - sq); vec4 sm = texture(uSiteT, clamp(sq, 0.0, 1.0)); float site = uSite.z > 0.0 ? smoothstep(0.0, 0.02, min(sb.x, sb.y)) : 0.0;   // traced place: the ground map decides what is tarmac, earth and paint
+  vec3 road = vec3(0.0), asp = vec3(0.0); float crk = 0.0, pm = 0.0, wear = 1.0, age = 0.5;
+  if (au < HW + 3.5 || (site > 0.0 && sm.r > 0.05)) {      // only where there can be tarmac
   // resurfaced stretches: each has its own age, from fresh black to weathered grey, with a hard joint between them
-  float age = h2(ivec2(int(floor(s / 310.0)), 7)) * 0.6 + h2(ivec2(int(floor((s + 140.0) / 870.0)), 3)) * 0.4;
-  vec3 asp = mix(vec3(0.175, 0.175, 0.19), vec3(0.345, 0.34, 0.335), age) * (0.8 + 0.4 * n5) * (0.9 + 0.2 * n2) * (0.94 + 0.12 * n4);
+  age = h2(ivec2(int(floor(s / 310.0)), 7)) * 0.6 + h2(ivec2(int(floor((s + 140.0) / 870.0)), 3)) * 0.4;
+  asp = mix(vec3(0.175, 0.175, 0.19), vec3(0.345, 0.34, 0.335), age) * (0.8 + 0.4 * n5) * (0.9 + 0.2 * n2) * (0.94 + 0.12 * n4);
   asp += vec3(0.11, 0.105, 0.095) * smoothstep(0.7, 0.9, n5) * lod * (0.35 + 0.65 * age);                    // stone chips showing through worn tar
   asp *= 1.0 - 0.12 * (exp(-pow((au - 0.95) / 0.34, 2.0)) + exp(-pow((au - 2.7) / 0.4, 2.0)));               // wheel paths
   asp *= 1.0 - 0.06 * exp(-pow((au - 1.85) / 0.25, 2.0));                                                    // oil strip mid-lane
   ivec2 pc = ivec2(int(floor(s / 11.0)), int(floor((u + 20.0) / 1.85)));                                     // square repair patches
-  float pm = step(0.945, h2(pc)) * step(abs(fract(s / 11.0) - 0.5), 0.18 + 0.27 * h2(pc + ivec2(5, 9))) * step(au, 29.0);
+  pm = step(0.945, h2(pc)) * step(abs(fract(s / 11.0) - 0.5), 0.18 + 0.27 * h2(pc + ivec2(5, 9))) * step(au, 29.0);
   asp = mix(asp, vec3(0.15, 0.15, 0.16) * (0.85 + 0.3 * n5), pm * 0.8);
   // tar-sealed cracks: across the road, along the centre joint, and wandering
   float tc = floor(s / 7.0), tp = (fract(s / 7.0) - 0.5) * 7.0 + (n2 - 0.5) * 0.6 + (h2(ivec2(int(tc), 11)) - 0.5) * 4.0;
-  float tcr = (1.0 - smoothstep(0.0, 0.02 + sa * 0.6, abs(tp))) * step(0.72, h2(ivec2(int(tc), 13)) + age * 0.5);
+  float tcr = (1.0 - smoothstep(0.0, 0.02 + sa * 0.6, abs(tp))) * step(0.8, h2(ivec2(int(tc), 13)) + age * 0.4) * smoothstep(0.44, 0.56, n1 * 0.35 + n2 * 0.65);      // broken up, never one clean cut from edge to edge
   float lcr = (1.0 - smoothstep(0.0, 0.018 + aa * 0.6, abs(u - (n1 - 0.5) * 0.2))) * step(0.3, age);
   float wcr = (1.0 - smoothstep(0.0, 0.012 + aa * 0.4, abs(n3 - 0.5))) * smoothstep(0.55, 0.7, n1) * smoothstep(0.42, 0.62, n2) * (0.25 + 0.6 * age);
-  float crk = max(max(tcr, lcr * 0.8), wcr) * lod; asp *= 1.0 - 0.55 * crk;
-  float wear = 0.5 + 0.5 * smoothstep(0.25, 0.6, n4 * 0.6 + n2 * 0.4);                                       // paint worn thin in places
+  crk = max(max(tcr * 0.55, lcr * 0.8), wcr) * lod; asp *= 1.0 - 0.45 * crk;
+  wear = 0.5 + 0.5 * smoothstep(0.25, 0.6, n4 * 0.6 + n2 * 0.4);                                       // paint worn thin in places
   float yl = (1.0 - smoothstep(0.05 - aa, 0.05 + aa, abs(au - 0.13))) * wear * (1.0 - 0.3 * age) * (1.0 - one) * (1.0 - site * uSiteL);   // no centre line where the road is a single lane
   float wl = (1.0 - smoothstep(0.06 - aa, 0.06 + aa, abs(au - (HW - 0.3)))) * wear * (1.0 - site * uSiteL);
   asp = mix(asp, vec3(0.82, 0.62, 0.10), yl * 0.95); asp = mix(asp, vec3(0.84, 0.84, 0.82), wl * 0.88);
   asp = mix(asp, vec3(0.50, 0.45, 0.38) * (0.7 + 0.5 * n5), smoothstep(HW - 1.0, HW, au + (n3 - 0.5) * 0.8 + (n1 - 0.5) * 0.7) * 0.55 * (1.0 - site));   // grit washed onto the edges
   vec3 grv = vec3(0.61, 0.53, 0.40) * (0.62 + 0.5 * n5 + 0.26 * n4) * (0.88 + 0.24 * n2);
   grv *= 1.0 - 0.17 * exp(-pow((au - 1.7) / 0.5, 2.0));
-  vec3 road = mix(asp, grv, smoothstep(0.4, 0.6, gr));
+  road = mix(asp, grv, smoothstep(0.4, 0.6, gr)); }
   // ---- combine across the section
   vec3 col = mix(road, sh, smoothstep(HW - aa - 0.04, HW + aa + 0.04, au + (n4 - 0.5) * 0.12));
   col = mix(col, ter, smoothstep(HW + 1.0, HW + 2.1, au + (n3 - 0.5) * 0.9));
@@ -1188,7 +1199,7 @@ void main(){
   // ---- bumps: height of the fine relief for whatever is on top here
   vec3 V = normalize(uCam - vW); float onR = 1.0 - smoothstep(HW - 0.1, HW + 0.3, au), onT = smoothstep(HW + 1.0, HW + 2.1, au + (n3 - 0.5) * 0.9), gv = smoothstep(0.4, 0.6, gr) * (1.0 - site); onR = mix(onR, sp_, site); onT = mix(onT, 1.0 - sd_, site);
   float hR = mix(n5 * 0.003 + n4 * 0.006 - crk * 0.014 + pm * 0.006, n5 * 0.03 + n4 * 0.05, gv), hS = n5 * 0.018 + n4 * 0.04, hT = mix(n4 * 0.026 + n5 * 0.008 + n3 * 0.09, n3 * 0.34 + n4 * 0.16 + n5 * 0.04, rk) * (1.0 - 0.8 * snow);
-  float hh = mix(mix(hS, hR, onR), hT, onT); vec3 nb = lod2 > 0.0 ? normalize(mix(n, bump(vW, n, hh), clamp(1.3 - dist / 170.0, 0.0, 1.0))) : n;
+  float hh = mix(mix(hS, hR, onR), hT, onT); vec3 bn = bump(vW, n, hh), nb = dist < 220.0 ? normalize(mix(n, bn, clamp(1.3 - dist / 170.0, 0.0, 1.0))) : n;
   // ---- light: sun with real shadows, sky from above, warm bounce from the ground
   vec2 sl = sunlight(vW, n);
   float dap = td > 0.02 ? td * smoothstep(0.42, 0.6, n1 * 0.55 + n2 * 0.45) * (1.0 - sl.y) * 0.6 * smoothstep(HW, HW + 6.0, au) : 0.0, sun = sl.x * (1.0 - dap);
@@ -1485,7 +1496,7 @@ function glModels() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb); gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.generateMipmap(gl.TEXTURE_2D);
   // two shadow maps: sharp near the car, wide further out. The scenery never moves, so each is redrawn only when the car has moved on
   const l = Math.hypot(SUN3[0], SUN3[2]), sr = [SUN3[2] / l, 0, -SUN3[0] / l], su = [SUN3[1] * sr[2], SUN3[2] * sr[0] - SUN3[0] * sr[2], -SUN3[1] * sr[0]];
-  SHD = { sr, su, half: [54, 235], step: [8, 45], map: [0, 1].map(() => { const t = tex(gl.LINEAR, gl.LINEAR); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 2048, 2048); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+  SHD = { sr, su, half: [54, 235], step: [10, 50], map: [0, 1].map(() => { const t = tex(gl.LINEAR, gl.LINEAR); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 2048, 2048); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
     const b = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, b); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); return { t, fb: b, c: null }; }) };
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   // particles
@@ -1509,7 +1520,7 @@ const SHm = new Float32Array(16), SHZ = 320;
 function glShadows(fx, fz) {
   const gl = GL, m = track.glm; let done = false;
   for (let k = 0; k < 2; k++) {
-    const s = SHD.map[k], h = SHD.half[k], ahead = h * 0.62, X = cam.x + fx * ahead, Y = cam.y, Z = cam.z + fz * ahead;
+    const s = SHD.map[k], h = SHD.half[k], ahead = h * (k ? 0.22 : 0.62), X = cam.x + fx * ahead, Y = cam.y, Z = cam.z + fz * ahead;
     if (s.c && (done || Math.hypot(X - s.c[0], Z - s.c[2]) < SHD.step[k])) continue;      // at most one map per frame
     if (s.c) done = true;
     const R = SHD.sr, U = SHD.su, D = SUN3, tl = 2 * h / 2048, snap = a => { const v = X * a[0] + Y * a[1] + Z * a[2]; return Math.round(v / tl) * tl - v; }, ar = snap(R), au = snap(U);
@@ -1530,7 +1541,7 @@ const near3 = { x: 1e9, z: 0, lod: -1, eff: 0, use: 0 };
 function gatherTrees(lod) {
   near3.use += clamp(near3.eff - near3.use, -1.5, 1.5); if (near3.use > near3.eff + 20 || near3.eff === 0) near3.use = near3.eff;
   if (near3.lod === lod && Math.hypot(cam.x - near3.x, cam.z - near3.z) < 7) return; near3.x = cam.x; near3.z = cam.z; near3.lod = lod;
-  const gl = GL, m = track.glm, I = m.inst, all = [], out = [[], [], []], r2 = (lod + 8) * (lod + 8), cap = det === 2 ? 300 : 150;
+  const gl = GL, m = track.glm, I = m.inst, all = [], out = [[], [], []], r2 = (lod + 8) * (lod + 8), cap = det === 2 ? (S.gfx === 2 ? 300 : 190) : 120;
   if (lod > 0) for (const ch of m.chunks) { if (Math.hypot(ch.x - cam.x, ch.z - cam.z) > lod + 200) continue; for (let k = ch.no * 6, e = k + ch.nc * 6; k < e; k += 6) { if (I[k + 4] > 2.5) continue; const dx = I[k] - cam.x, dz = I[k + 2] - cam.z, d = dx * dx + dz * dz; if (d < r2) all.push([d, k]); } }
   near3.eff = lod; if (all.length > cap) { all.sort((a, b) => a[0] - b[0]); near3.eff = Math.max(20, Math.min(lod, Math.sqrt(all[cap - 1][0]) - 8)); all.length = cap; }   // thick forest: fewer metres of 3D trees, same workload
   for (const [, k] of all) out[I[k + 4]].push(I[k], I[k + 1], I[k + 2], I[k + 3], I[k + 4], I[k + 5]);
@@ -1562,7 +1573,7 @@ let fogDistNow = 2000;
 function useLight(P) {
   const gl = GL, u = P.u, a = SHD.map[0].c, b = SHD.map[1].c;
   gl.uniform1i(u.uS0, 1); gl.uniform1i(u.uS1, 2); gl.uniform3f(u.uC0, a[0], a[1], a[2]); gl.uniform3f(u.uC1, b[0], b[1], b[2]); gl.uniform3fv(u.uSR, SHD.sr); gl.uniform3fv(u.uSU, SHD.su); gl.uniform3fv(u.uSun, SUN3); gl.uniform3f(u.uCam, cam.x, cam.y, cam.z);
-  gl.uniform4f(u.uSh, SHD.half[0], SHD.half[1], SHZ, 0.0016); gl.uniform1i(u.uTaps, det === 2 ? 8 : 4); gl.uniform3f(u.uFog, FOGC[0], FOGC[1], FOGC[2]); gl.uniform1f(u.uFogP, fogPow); gl.uniform1f(u.uFogD, fogDistNow);
+  gl.uniform4f(u.uSh, SHD.half[0], SHD.half[1], SHZ, 0.0016); gl.uniform1i(u.uTaps, det === 2 && S.gfx === 2 ? 8 : 4); gl.uniform3f(u.uFog, FOGC[0], FOGC[1], FOGC[2]); gl.uniform1f(u.uFogP, fogPow); gl.uniform1f(u.uFogD, fogDistNow);
 }
 function bindGround(P, m) { const gl = GL; gl.uniform1i(P.u.uGround, 6); const g = groundTex && m.gr; gl.uniform4f(P.u.uGr, g ? g[0] : 0, g ? g[1] : 0, g ? g[2] : 0, g ? g[3] : 0); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, groundTex); gl.activeTexture(gl.TEXTURE0); }
 function drawGL() {
@@ -1580,7 +1591,7 @@ function drawGL() {
   const prog = clamp((c.y - 2800) / 1500, 0, 1), fogDist = m.hz ? 17000 + 6000 * prog : m.real ? 1500 + 1500 * prog : 1000 + 1100 * prog, fr = FOGC[0] = m.hz ? 0.66 : FOG[0] / 255, fg = FOGC[1] = m.hz ? 0.75 : FOG[1] / 255, fb = FOGC[2] = m.hz ? 0.85 : FOG[2] / 255; fogPow = m.hz ? 0.9 : 1.35;
   const yb = Math.min(H, Math.ceil(cy + 0.3 * Math.min(H, W * 0.62) * S.zoom));
   fogDistNow = fogDist; const hl = Math.hypot(fx, fz) || 1; glShadows(fx / hl, fz / hl);
-  const lod3 = det === 2 ? 95 : det ? 62 : 0; gatherTrees(lod3);
+  const lod3 = det === 2 ? (S.gfx === 2 ? 95 : 72) : det ? 55 : 0; gatherTrees(lod3);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, SHD.map[0].t); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, SHD.map[1].t); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, boughTex); gl.activeTexture(gl.TEXTURE0);
   const post = det === 2 ? postTarget() : null; gl.bindFramebuffer(gl.FRAMEBUFFER, post ? post.a : null);
   gl.viewport(0, 0, W, H); gl.disable(gl.CULL_FACE); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, H - yb, W, yb);
@@ -1608,13 +1619,13 @@ function drawGL() {
   { let b = null, bd = 900; for (const s of T.sites || []) { const e = Math.hypot((s.x0 + s.x1) / 2 - cam.x, (s.z0 + s.z1) / 2 - cam.z); if (e < bd) { bd = e; b = s; } } gl.uniform1i(P.u.uSiteT, 5); if (b) { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, b.tex); gl.activeTexture(gl.TEXTURE0);
     if (b.s0 === undefined) { let m = 1e18; for (let i = 0; i < T.N; i++) { const e = (T.X[i] - (b.x0 + b.x1) / 2) ** 2 + (T.Z[i] - (b.z0 + b.z1) / 2) ** 2; if (e < m) { m = e; b.s0 = i * SEG; } } } gl.uniform4f(P.u.uSite, b.x0, b.z1, 1 / (b.x1 - b.x0), 1 / (b.z1 - b.z0)); gl.uniform1f(P.u.uSiteS, b.s0); gl.uniform1f(P.u.uSiteL, b.d.auto ? 0 : 1); } else gl.uniform4f(P.u.uSite, 0, 0, 0, 0); }
   for (let q = 0; q < nv; q++) { const ch = m.chunks[vis[q]]; gl.drawElements(gl.TRIANGLES, ch.ic, gl.UNSIGNED_INT, ch.io * 4); }
-  for (let k = 0; k < m.tiles.length; k++) { const tl = m.tiles[k], dx = tl.x - cam.x, dz = tl.z - cam.z; if ((!m.hz && dx * dx + dz * dz > tl.dm * tl.dm) || (m.hz && tl.dm < 3000 && dx * dx + dz * dz > 9e6) || dx * fx + dz * fz < -tl.r || Math.abs(dx * cw - dz * sy) > (dx * sy + dz * cw) * W / (1.6 * f) + tl.r * 2) continue; gl.drawElements(gl.TRIANGLES, tl.ic, gl.UNSIGNED_INT, tl.io * 4); }
+  const lodD = det ? 700 : 420; for (let k = 0; k < m.tiles.length; k++) { const tl = m.tiles[k], dx = tl.x - cam.x, dz = tl.z - cam.z; if ((!m.hz && dx * dx + dz * dz > tl.dm * tl.dm) || (m.hz && tl.dm < 3000 && dx * dx + dz * dz > 9e6) || dx * fx + dz * fz < -tl.r || Math.abs(dx * cw - dz * sy) > (dx * sy + dz * cw) * W / (1.6 * f) + tl.r * 2) continue; const lo = tl.ic2 && dx * dx + dz * dz > lodD * lodD; gl.drawElements(gl.TRIANGLES, lo ? tl.ic2 : tl.ic, gl.UNSIGNED_INT, (lo ? tl.io2 : tl.io) * 4); }
   // rails, posts, gantries
   P = PRG.prop; gl.useProgram(P.p); useLight(P); gl.bindVertexArray(glBuf.pv); gl.uniformMatrix4fv(P.u.uVP, false, VPm);
   gl.drawArrays(gl.TRIANGLES, 0, m.props.length / 6);
   // boulders (real shapes, near the car) and soft shadows under the trees
   P = PRG.rock; gl.useProgram(P.p); useLight(P); gl.bindVertexArray(glBuf.rv); gl.bindBuffer(gl.ARRAY_BUFFER, glBuf.rb); gl.uniformMatrix4fv(P.u.uVP, false, VPm);
-  const rockD = det === 2 ? 900 : det ? 600 : 380;
+  const rockD = det === 2 ? 750 : det ? 550 : 380;
   for (let q = 0; q < nv; q++) { const ch = m.chunks[vis[q]]; if (!ch.rc || Math.hypot(ch.x - cam.x, ch.z - cam.z) > rockD) continue; gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, ch.ro * 24); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 24, ch.ro * 24 + 12); gl.drawArraysInstanced(gl.TRIANGLES, 0, ROCKV, ch.rc); }
   if (det) { P = PRG.shd; gl.useProgram(P.p); gl.bindVertexArray(glBuf.hv); gl.bindBuffer(gl.ARRAY_BUFFER, glBuf.hb);
     gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform3f(P.u.uCam, cam.x, cam.y, cam.z);
@@ -1627,7 +1638,7 @@ function drawGL() {
   P = PRG.tree; gl.useProgram(P.p); useLight(P); gl.bindVertexArray(glBuf.iv); gl.bindBuffer(gl.ARRAY_BUFFER, glBuf.nb);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.uniform1i(P.u.uAt, 0);
   gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform3f(P.u.uCamR, cw, 0, -sy); gl.uniform3f(P.u.uCamP, cam.x, cam.y, cam.z); gl.uniform1f(P.u.uLod, near3.use);
-  for (let q = 0; q < nv; q++) { const ch = m.chunks[vis[q]]; if (!ch.nc) continue; gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, ch.no * 24); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 24, ch.no * 24 + 12); const dq = Math.hypot(ch.x - cam.x, ch.z - cam.z); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, dq < 700 ? ch.nc : Math.ceil(ch.nc * (dq < 1300 ? 0.62 : 0.4))); }
+  for (let q = 0; q < nv; q++) { const ch = m.chunks[vis[q]]; if (!ch.nc) continue; const dq = Math.hypot(ch.x - cam.x, ch.z - cam.z); if (dq > (det ? 1700 : 1100)) continue; gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, ch.no * 24); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 24, ch.no * 24 + 12); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, dq < 700 ? ch.nc : Math.ceil(ch.nc * (dq < 1200 ? 0.55 : 0.32))); }
   if (m.hz) drawFar(); drawSky(); if (m.hz) gl.depthRange(0, 0.95);
   drawParts(cw, sy, [bx, by, bz]); gl.depthRange(0, 1);
   gl.bindVertexArray(null); gl.disable(gl.SCISSOR_TEST);
@@ -1915,8 +1926,10 @@ $('gpxFile').onchange = e => {
 };
 
 let lastT = 0, acc = 0, ft = 16, slowN = 0;
+let lastMode = '', idleN = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  if (now - lastT < 11) return;       // 60 a second is plenty: on 120 Hz screens skip every other one
   let dt = (now - lastT) / 1000; lastT = now; if (!(dt > 0)) dt = 0.016; const rdt = dt; dt = Math.min(dt, 0.05);
   if (mode === 'drive') {
     readInput(dt); acc += dt; const h = 1 / 240; let n = 0;
@@ -1925,9 +1938,10 @@ function frame(now) {
     if (run.state === 'done' && run.doneT > 1.6 && Math.abs(c.vx) < 3) openMenu('done');
     // adaptive resolution
     ft += (rdt * 1000 - ft) * 0.05;
-    if (ft > 30 && (qual > 0.55 || (S.gfx === 1 && det > 0))) { if (++slowN > 30) { slowN = 0; ft = 20; if (S.gfx === 1 && det > 0) det--; else { qual = Math.max(0.55, qual - 0.12); resize(); } } } else slowN = 0;
+    if (ft > (S.gfx === 1 ? 23 : 30) && (qual > 0.55 || (S.gfx === 1 && det > 0))) { if (++slowN > 30) { slowN = 0; ft = 20; if (S.gfx === 1 && det > 0 && qual < 0.8) det--; else { qual = Math.max(0.55, qual - 0.12); resize(); } } } else slowN = 0;
   }
-  drawWorld(); drawCockpit(); if (mode === 'drive') drawHUD(dt);
+  if (mode !== 'drive' && mode === lastMode && ++idleN % 8) return;       // menus: the picture behind them hardly changes, so save the battery
+  lastMode = mode; drawWorld(); drawCockpit(); if (mode === 'drive') drawHUD(dt);
   audioUpdate();
 }
 const tick = () => new Promise(r => setTimeout(r, 30));
