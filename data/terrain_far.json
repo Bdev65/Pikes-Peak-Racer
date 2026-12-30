@@ -1,0 +1,10 @@
+{
+ "south": 38.09514379296692,
+ "west": -106.03081159484906,
+ "north": 39.624856207033076,
+ "east": -104.06918840515094,
+ "width": 212,
+ "height": 212,
+ "units": "decimetres above sea level, uint16, north row first",
+ "source": "USGS 3DEP"
+}

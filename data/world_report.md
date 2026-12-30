@@ -1,0 +1,5 @@
+- near: 1330 x 3312 at 3 m, summit reads 4300 m, mean spread inside 15 m cells 1.31 m
+- mid grid ok
+- far grid ok, 1322 to 4181 m
+- ground colour ok, mean 69
+- 89040 trees
