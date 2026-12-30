@@ -427,7 +427,7 @@ function buildTrack(src, isStd) {
         hPoint(x, z, -1); if (hp.d < HW + (h > 3 ? 3.2 : 1.8)) continue;   // never on or over any stretch of road
         const y = hp.d < HW + 16 ? hp.h : gridH(x, z); if (!(y === y)) continue;
         if (!vegAt && kind <= 4 && hash(s * 17.7) > (3585 - y) / 110) continue;       // no trees above the real tree line
-        if (kind === 6 || kind === 7) { rocks.push(x, y + h * 0.16, z, h * 0.62, hash(s * 21.1) * 6.283, hash(s * 23.7)); continue; }
+        if (kind === 6 || kind === 7) { rocks.push(x, y + h * 0.16, z, h * 0.62, hash(s * 21.1) * 6.283, hash(s * 23.7)); if (h > 0.9) { let gx = (ground(x + 1.2, z) - y) / 1.2, gz = (ground(x, z + 1.2) - y) / 1.2; if (gx === gx && gz === gz) shad.push(x, y, z, h * 1.15, clamp(gx, -1.5, 1.5), clamp(gz, -1.5, 1.5)); } continue; }
         inst.push(x, y - (h > 3 ? 0.25 : 0.05), z, h, kind, 0.82 + 0.36 * hash(s * 13.3));
         if (kind <= 5) { const dR = hp.d, rr = kind === 5 ? 0.7 * h : Math.min(0.26 * h + 0.5, 3.5, dR - HW - 0.2); if (rr > 0.4) {
           const hAt = (px, pz) => { if (dR < HW + 24) { hPoint(px, pz, -1); return hp.h; } return gridH(px, pz); };
@@ -824,7 +824,7 @@ function buildArt() {
   function aspen() {
     const c = mkS(128, 256), g = c.getContext('2d'); g.fillStyle = '#d9d6c8'; g.fillRect(61.5, 70, 5, 182); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(64.5, 70, 2, 182);
     for (let k = 0; k < 14; k++) { g.fillStyle = '#2a2a26'; g.fillRect(61.5 + R() * 3, 110 + R() * 138, 2 + R() * 2, 1.5); }
-    for (let k = 0; k < 150; k++) { const a = R() * 6.28, rr = Math.sqrt(R()), x = 64 + Math.cos(a) * rr * 40, y = 78 + Math.sin(a) * rr * 70, s = 5 + R() * 8, lit = clamp(0.55 - (x - 64) / 90 - (y - 78) / 200, 0, 1); g.fillStyle = 'hsla(' + (72 + R() * 26 | 0) + ',' + (40 + R() * 20 | 0) + '%,' + (20 + lit * 26 + R() * 6 | 0) + '%,.92)'; g.beginPath(); g.ellipse(x, y, s, s * 0.8, R() * 3, 0, 7); g.fill(); }
+    for (let k = 0; k < 150; k++) { const a = R() * 6.28, rr = Math.sqrt(R()), x = 64 + Math.cos(a) * rr * 40, y = 78 + Math.sin(a) * rr * 70, s = 5 + R() * 8, lit = clamp(0.55 - (x - 64) / 90 - (y - 78) / 200, 0, 1); g.fillStyle = 'hsla(' + (GLOK ? 70 + R() * 24 : 72 + R() * 26 | 0) + ',' + (GLOK ? 13 + R() * 12 : 40 + R() * 20 | 0) + '%,' + (22 + lit * 18 + R() * 10 | 0) + '%,.92)'; g.beginPath(); g.ellipse(x, y, s, s * 0.8, R() * 3, 0, 7); g.fill(); }
     return { c, asp: 0.5 };
   }
   function snag() {
@@ -834,7 +834,7 @@ function buildArt() {
   }
   function shrub() {
     const c = mkS(128, 96), g = c.getContext('2d');
-    for (let k = 0; k < 90; k++) { const a = Math.PI + R() * Math.PI, rr = Math.sqrt(R()), x = 64 + Math.cos(a) * rr * 56, y = 92 + Math.sin(a) * rr * 80, s = 6 + R() * 9, lit = clamp(0.6 - (x - 64) / 110 - (y - 40) / 110, 0, 1); g.fillStyle = 'hsla(' + (78 + R() * 40 | 0) + ',' + (26 + R() * 18 | 0) + '%,' + (15 + lit * 22 | 0) + '%,.95)'; g.beginPath(); g.ellipse(x, Math.min(y, 90), s, s * 0.75, R() * 3, 0, 7); g.fill(); }
+    for (let k = 0; k < 90; k++) { const a = Math.PI + R() * Math.PI, rr = Math.sqrt(R()), x = 64 + Math.cos(a) * rr * 56, y = 92 + Math.sin(a) * rr * 80, s = 6 + R() * 9, lit = clamp(0.6 - (x - 64) / 110 - (y - 40) / 110, 0, 1); g.fillStyle = 'hsla(' + (74 + R() * 36 | 0) + ',' + (GLOK ? 15 + R() * 14 : 26 + R() * 18 | 0) + '%,' + (19 + lit * 16 + R() * 6 | 0) + '%,.95)'; g.beginPath(); g.ellipse(x, Math.min(y, 90), s, s * 0.75, R() * 3, 0, 7); g.fill(); }
     return { c, asp: 1.33 };
   }
   function boulder() {
@@ -982,8 +982,9 @@ function setCam() {
   cam.pitch = c.pitch + c.pt + shake; cam.sp = Math.sin(cam.pitch); cam.cp = Math.cos(cam.pitch);
   fogD = 340 + 60 * Math.sin(c.dist / 2100);
 }
+let glLost = false;
 function drawWorld() {
-  setCam(); if (GLOK) { drawGL(); ctx.clearRect(0, 0, W, H); return; }
+  setCam(); if (GLOK && glLost) return; if (GLOK) { drawGL(); ctx.clearRect(0, 0, W, H); return; }
   const T = track, c = car, sp = cam.sy, cp = cam.cyw;
   ctx.save(); ctx.translate(cx, cy); ctx.rotate(clamp(c.rl, -0.09, 0.09)); ctx.translate(-cx, -cy);
   drawBackdrop();
@@ -1012,7 +1013,8 @@ function drawWorld() {
    a small mesh for rails/posts/gantries and a procedural sky. All surface detail is
    computed in the shaders, so there are no textures to load apart from the atlas.
    ================================================================ */
-const gcv = $('g'); let GL = null, GLOK = false; const PRG = {}; let atlasCanvas = null, atlasTex = null, glBuf = null;
+const gcv = $('g'); let GL = null, GLOK = false; const SUN3 = (() => { const e = 0.66, c = Math.cos(e); return [SUNX * c, Math.sin(e), SUNZ * c]; })();
+const PRG = {}; let atlasCanvas = null, atlasTex = null, glBuf = null;
 const NOISE_GLSL = `
 uniform vec2 uOrg;
 float h2(ivec2 p){ uint x = uint(p.x) * 0x9E3779B1u ^ uint(p.y) * 0x85EBCA77u; x ^= x >> 15; x *= 0x2C1B3C6Du; x ^= x >> 12; x *= 0x297A2D39u; x ^= x >> 15; return float(x >> 8) * (1.0 / 16777216.0); }
@@ -1021,6 +1023,31 @@ float vn(vec2 p, float s){ vec2 q = p * s, fl = floor(q), f = q - fl; f = f * f 
 const FOG_GLSL = `
 uniform vec3 uFog; uniform float uFogD;
 vec3 fogged(vec3 c, float d){ return mix(c, uFog, 1.0 - exp(-pow(d / uFogD, 1.5))); }`;
+/* Shared lighting: sun shadow maps (a sharp one near the car, a wide one further out), sky + ground bounce light,
+   bump mapping from a height value, and the film-style colour grade every surface goes through. */
+const LIGHT_GLSL = `
+uniform highp sampler2DShadow uS0, uS1; uniform vec3 uC0, uC1, uSR, uSU, uSun, uCam; uniform vec4 uSh; uniform int uTaps;
+uniform vec3 uFog; uniform float uFogD;
+const vec2 PD[8] = vec2[8](vec2(-0.33, 0.12), vec2(0.35, -0.21), vec2(0.08, 0.62), vec2(-0.55, -0.55), vec2(0.83, 0.3), vec2(-0.86, 0.42), vec2(0.45, -0.85), vec2(-0.1, -0.95));
+// x = how much sun gets through, y = how well the shadow maps cover this point
+vec2 sunlight(vec3 p, vec3 n){
+  vec3 q = p + n * 0.05 - uC0, s = vec3(dot(q, uSR), dot(q, uSU), dot(q, uSun)); float m = max(abs(s.x), abs(s.y)) / uSh.x;
+  float a = 0.0, wn = 1.0 - smoothstep(0.86, 0.97, m), r = 0.0, cov = 1.0;
+  if (wn > 0.0) { vec2 c = s.xy / uSh.x * 0.5 + 0.5; float z = 0.5 - 0.5 * s.z / uSh.z - 0.00013; for (int k = 0; k < uTaps; k++) a += texture(uS0, vec3(c + PD[k] * uSh.w, z)); a /= float(uTaps); }
+  if (wn < 1.0) { q = p + n * 0.3 - uC1; s = vec3(dot(q, uSR), dot(q, uSU), dot(q, uSun)); m = max(abs(s.x), abs(s.y)) / uSh.y; cov = 1.0 - smoothstep(0.8, 0.97, m); vec2 c = s.xy / uSh.y * 0.5 + 0.5; float z = 0.5 - 0.5 * s.z / uSh.z - 0.0005, e = 0.00055;
+    r = cov > 0.0 ? mix(1.0, (texture(uS1, vec3(c + vec2(e, 0.0), z)) + texture(uS1, vec3(c - vec2(e, 0.0), z)) + texture(uS1, vec3(c + vec2(0.0, e), z)) + texture(uS1, vec3(c - vec2(0.0, e), z))) * 0.25, cov) : 1.0; }
+  return vec2(mix(r, a, wn), max(wn, cov)); }
+const vec3 SUNC = vec3(3.3, 2.88, 2.3);
+vec3 skyAt(vec3 d){ return mix(vec3(0.62, 0.70, 0.78), vec3(0.20, 0.40, 0.80), clamp(d.y * 1.4, 0.0, 1.0)) * (0.35 + 0.65 * smoothstep(-0.15, 0.1, d.y)); }
+vec3 ambient(vec3 n){ return mix(vec3(0.30, 0.25, 0.18), vec3(0.50, 0.66, 0.95), n.y * 0.5 + 0.5) * 0.78; }
+vec3 lin(vec3 c){ return c * c * (0.3 + 0.7 * c); }
+vec3 bump(vec3 p, vec3 n, float h){ vec3 dx = dFdx(p), dy = dFdy(p), r1 = cross(dy, n), r2 = cross(n, dx); float d = dot(dx, r1); return normalize(abs(d) * n - sign(d) * (dFdx(h) * r1 + dFdy(h) * r2) + n * 1e-9); }
+float shine(vec3 n, vec3 v, float rough){ vec3 h = normalize(uSun + v); float a = rough * rough, a2 = a * a, nh = max(dot(n, h), 0.0), d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (3.1416 * d * d) * 0.25 / max(0.3, dot(n, v) + dot(n, uSun)); }
+vec3 fogCol(vec3 d){ float s = max(dot(d, uSun), 0.0); return mix(uFog, vec3(1.0, 0.93, 0.80), 0.42 * s * s * s); }
+vec3 tone(vec3 x){ x *= 0.92; x = clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); x = pow(x, vec3(0.4545));
+  float l = dot(x, vec3(0.299, 0.587, 0.114)); x = mix(vec3(l), x, 1.06); return x + mix(vec3(-0.006, 0.0, 0.014), vec3(0.016, 0.006, -0.014), smoothstep(0.15, 0.75, l)); }
+vec3 finish(vec3 c, vec3 p){ vec3 d = p - uCam; float l = length(d); return mix(tone(c), fogCol(d / l), 1.0 - exp(-pow(l / uFogD, 1.35))); }
+float dith(){ return fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }`;
 const GLSL = {
   terV: `#version 300 es
 in vec3 aPos; in vec3 aNrm; in vec3 aInfo; uniform mat4 uVP; uniform vec2 uOrg;
@@ -1028,8 +1055,8 @@ out vec3 vW; out vec3 vN; out vec3 vI; out vec2 vR;
 void main(){ vW = aPos; vN = aNrm; vI = aInfo; vR = aPos.xz - uOrg; gl_Position = uVP * vec4(aPos, 1.0); }`,
   terF: `#version 300 es
 precision highp float;
-in vec3 vW; in vec3 vN; in vec3 vI; in vec2 vR; uniform vec3 uCam, uSun; uniform float uMixed; out vec4 o;
-${NOISE_GLSL}${FOG_GLSL}
+in vec3 vW; in vec3 vN; in vec3 vI; in vec2 vR; uniform float uMixed; out vec4 o;
+${NOISE_GLSL}${LIGHT_GLSL}
 const float HW = ${HW.toFixed(2)};
 void main(){
   float u = vI.x, au = abs(u), td = clamp((3530.0 - vW.y) / 230.0, 0.0, 1.0), gr = floor(vI.z + 0.02) * uMixed, one = smoothstep(0.1, 0.25, fract(vI.z + 0.02)), dist = length(vW - uCam);
@@ -1040,10 +1067,11 @@ void main(){
   float n4 = 0.5, n5 = 0.5; if (lod > 0.0) { n4 = mix(0.5, vn(vR, 8.0), lod); n5 = mix(0.5, vn(vR, 32.0), lod * lod); }
   // ---- terrain: soil by vegetation zone, rock where it is steep, scree and snow up high
   float slope = 1.0 - n.y, alt = smoothstep(3650.0, 4050.0, vW.y);
-  vec3 grass = mix(vec3(0.24, 0.31, 0.13), vec3(0.44, 0.42, 0.21), n1 * 0.6 + n2 * 0.4);
-  vec3 duff = mix(vec3(0.19, 0.22, 0.11), vec3(0.34, 0.29, 0.19), n2 * 0.6 + n3 * 0.4);
-  vec3 tund = mix(vec3(0.37, 0.38, 0.21), vec3(0.58, 0.52, 0.34), n1 * 0.5 + n2 * 0.3 + n3 * 0.2);
+  vec3 grass = mix(vec3(0.27, 0.31, 0.17), vec3(0.47, 0.43, 0.29), n1 * 0.55 + n2 * 0.3 + n4 * 0.15);
+  vec3 duff = mix(vec3(0.21, 0.22, 0.14), vec3(0.38, 0.32, 0.24), n2 * 0.6 + n3 * 0.4);
+  vec3 tund = mix(vec3(0.35, 0.35, 0.23), vec3(0.58, 0.51, 0.38), n1 * 0.5 + n2 * 0.3 + n3 * 0.2);
   vec3 soil = mix(tund, mix(grass, duff, smoothstep(7.0, 22.0, au + n2 * 6.0)), td);
+  soil = mix(soil, vec3(0.50, 0.42, 0.33), 0.55 * smoothstep(0.55, 0.78, n3 * 0.45 + n1 * 0.55));                 // bare earth between the grass
   vec3 rock = mix(vec3(0.47, 0.38, 0.34), vec3(0.72, 0.62, 0.56), n2 * 0.45 + n3 * 0.3 + n4 * 0.25);
   rock *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.05, abs(n3 - 0.5))) * lod2 * f3;
   float rk = smoothstep(0.26, 0.46, slope + (n2 - 0.5) * 0.22);
@@ -1072,8 +1100,8 @@ void main(){
   float tc = floor(s / 7.0), tp = (fract(s / 7.0) - 0.5) * 7.0 + (n2 - 0.5) * 0.6 + (h2(ivec2(int(tc), 11)) - 0.5) * 4.0;
   float tcr = (1.0 - smoothstep(0.0, 0.02 + sa * 0.6, abs(tp))) * step(0.72, h2(ivec2(int(tc), 13)) + age * 0.5);
   float lcr = (1.0 - smoothstep(0.0, 0.018 + aa * 0.6, abs(u - (n1 - 0.5) * 0.2))) * step(0.3, age);
-  float wcr = (1.0 - smoothstep(0.0, 0.012 + aa * 0.4, abs(n3 - 0.5))) * step(0.52, n1);
-  asp *= 1.0 - 0.55 * max(max(tcr, lcr * 0.8), wcr) * lod;
+  float wcr = (1.0 - smoothstep(0.0, 0.012 + aa * 0.4, abs(n3 - 0.5))) * smoothstep(0.55, 0.7, n1) * smoothstep(0.42, 0.62, n2) * (0.25 + 0.6 * age);
+  float crk = max(max(tcr, lcr * 0.8), wcr) * lod; asp *= 1.0 - 0.55 * crk;
   float wear = 0.5 + 0.5 * smoothstep(0.25, 0.6, n4 * 0.6 + n2 * 0.4);                                       // paint worn thin in places
   float yl = (1.0 - smoothstep(0.05 - aa, 0.05 + aa, abs(au - 0.13))) * wear * (1.0 - 0.3 * age) * (1.0 - one);   // no centre line where the road is a single lane
   float wl = (1.0 - smoothstep(0.06 - aa, 0.06 + aa, abs(au - (HW - 0.3)))) * wear;
@@ -1085,15 +1113,19 @@ void main(){
   // ---- combine across the section
   vec3 col = mix(road, sh, smoothstep(HW - aa - 0.04, HW + aa + 0.04, au + (n4 - 0.5) * 0.12));
   col = mix(col, ter, smoothstep(HW + 1.0, HW + 2.1, au + (n3 - 0.5) * 0.9));
-  // ---- light: sun + sky, dappled shade under the trees
-  float shd = td > 0.02 && lod2 > 0.0 ? td * smoothstep(0.4, 0.6, vn(vR + vec2(37.0, 11.0), 0.125) * 0.55 + n2 * 0.45) * lod2 : 0.0;
-  float dif = max(dot(n, uSun), 0.0) * (1.0 - 0.62 * shd);
-  col *= vec3(0.50, 0.54, 0.62) + vec3(1.0, 0.95, 0.84) * dif * 0.72;
-  // sun glint and the pale sheen tarmac takes on at a shallow angle
-  vec3 V = normalize(uCam - vW); float rd = (1.0 - smoothstep(HW - 0.2, HW + 0.2, au)) * (1.0 - smoothstep(0.4, 0.6, gr));
-  col += vec3(1.0, 0.96, 0.88) * pow(max(dot(reflect(-uSun, n), V), 0.0), 40.0) * rd * (0.2 + 0.5 * n5) * 0.4 * (1.0 - shd);
-  col = mix(col, uFog * 0.92, rd * pow(1.0 - max(V.y, 0.0), 7.0) * 0.3);
-  o = vec4(fogged(col, dist), 1.0);
+  // ---- bumps: height of the fine relief for whatever is on top here
+  vec3 V = normalize(uCam - vW); float onR = 1.0 - smoothstep(HW - 0.1, HW + 0.3, au), onT = smoothstep(HW + 1.0, HW + 2.1, au + (n3 - 0.5) * 0.9), gv = smoothstep(0.4, 0.6, gr);
+  float hR = mix(n5 * 0.003 + n4 * 0.006 - crk * 0.014 + pm * 0.006, n5 * 0.03 + n4 * 0.05, gv), hS = n5 * 0.018 + n4 * 0.04, hT = mix(n4 * 0.026 + n5 * 0.008 + n3 * 0.09, n3 * 0.34 + n4 * 0.16 + n5 * 0.04, rk) * (1.0 - 0.8 * snow);
+  float hh = mix(mix(hS, hR, onR), hT, onT); vec3 nb = lod2 > 0.0 ? normalize(mix(n, bump(vW, n, hh), clamp(1.3 - dist / 170.0, 0.0, 1.0))) : n;
+  // ---- light: sun with real shadows, sky from above, warm bounce from the ground
+  vec2 sl = sunlight(vW, n);
+  float dap = td > 0.02 ? td * smoothstep(0.42, 0.6, n1 * 0.55 + n2 * 0.45) * (1.0 - sl.y) * 0.6 * smoothstep(HW, HW + 6.0, au) : 0.0, sun = sl.x * (1.0 - dap);
+  float cav = 1.0 - 0.35 * (1.0 - smoothstep(0.25, 0.6, mix(n4, n3 * 0.5 + n4 * 0.5, onT))) * lod * mix(0.5, 1.0, onT); vec3 al = lin(col);
+  vec3 c = al * (ambient(nb) * cav + SUNC * sun * max(dot(nb, uSun), 0.0));
+  // what shines: tar more than stone, paint a little, dirt and grass hardly at all
+  float rough = mix(mix(0.9, mix(0.46 + 0.16 * n5 + 0.10 * age - 0.12 * crk, 0.9, gv), onR), mix(0.95, 0.72, rk), onT), spec = mix(mix(0.012, 0.045, onR * (1.0 - gv)), 0.025, onT);
+  c += SUNC * shine(nb, V, rough) * sun * spec; c += skyAt(reflect(-V, nb)) * onR * (1.0 - gv) * (0.02 + 0.55 * pow(1.0 - max(dot(n, V), 0.0), 5.0)) * (1.0 - rough * 0.6);
+  o = vec4(finish(c, vW), 1.0);
 }`,
   skyV: `#version 300 es
 out vec2 vP; void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0; vP = p; gl_Position = vec4(p, 1.0, 1.0); }`,
@@ -1107,8 +1139,9 @@ void main(){
   vec3 d = normalize(uRT * vec3(vP.x * uK.x, (vP.y - uK.z) * uK.y, -1.0));
   float el = asin(clamp(d.y, -1.0, 1.0)), prog = uPk.w; vec2 hz = normalize(d.xz + vec2(1e-5));
   vec3 zen = mix(vec3(0.22, 0.45, 0.80), vec3(0.09, 0.27, 0.64), prog);
-  vec3 col = mix(uFog, zen, pow(clamp(el / 1.15, 0.0, 1.0), 0.55));
-  float sd = max(dot(d, uSun), 0.0); col += vec3(1.0, 0.92, 0.75) * (pow(sd, 1200.0) * 3.0 + pow(sd, 14.0) * 0.14);
+  float sd = max(dot(d, uSun), 0.0); vec3 fg = mix(uFog, vec3(1.0, 0.93, 0.80), 0.42 * sd * sd * sd);
+  vec3 col = mix(fg, zen, pow(clamp(el / 1.15, 0.0, 1.0), 0.55));
+  col += vec3(1.0, 0.92, 0.75) * (pow(sd, 1200.0) * 3.0 + pow(sd, 14.0) * 0.14);
   if (d.y > 0.0) { float c = fbm(d.xz / (d.y + 0.16) * 1.3 + vec2(3.0, 7.0)); c = smoothstep(0.5, 0.8, c) * smoothstep(0.0, 0.14, d.y); col = mix(col, vec3(1.0, 1.0, 0.99), c * 0.8); }
   // distant ranges, far to near; the summit massif sits toward the finish
   float db = acos(clamp(dot(hz, uPk.xy), -1.0, 1.0));
@@ -1118,65 +1151,137 @@ void main(){
   float e = 0.0012;
   vec3 pk = mix(vec3(0.60, 0.50, 0.47), vec3(0.42, 0.37, 0.36), nz(vec2(hz.x * 60.0 + hz.y * 23.0, el * 90.0)));
   pk = mix(pk, vec3(0.95), smoothstep(0.55, 0.75, nz(vec2(hz.x * 30.0, el * 50.0 + hz.y * 30.0))) * smoothstep(r0 * 0.45, r0, el) * 0.8);
-  col = mix(col, mix(pk, uFog, 0.45 + 0.2 * uHz), smoothstep(r0 + e, r0 - e, el));
-  col = mix(col, mix(vec3(0.42, 0.51, 0.62), uFog, 0.5 + 0.28 * uHz), smoothstep(r1 + e, r1 - e, el));
+  col = mix(col, mix(pk, fg, 0.45 + 0.2 * uHz), smoothstep(r0 + e, r0 - e, el));
+  col = mix(col, mix(vec3(0.42, 0.51, 0.62), fg, 0.5 + 0.28 * uHz), smoothstep(r1 + e, r1 - e, el));
   vec3 mid = mix(vec3(0.20, 0.31, 0.27), vec3(0.47, 0.45, 0.38), prog) * (0.85 + 0.3 * nz(vec2(hz.x * 80.0 + hz.y * 31.0, el * 160.0)));
-  col = mix(col, mix(mid, uFog, 0.4 + 0.47 * uHz), smoothstep(r2 + e, r2 - e, el));
-  col = mix(col, mix(uFog, vec3(0.36, 0.45, 0.42), 0.45 - 0.33 * uHz), clamp((r2 - 0.03 - el) * 5.0, 0.0, 1.0) * 0.8);
+  col = mix(col, mix(mid, fg, 0.4 + 0.47 * uHz), smoothstep(r2 + e, r2 - e, el));
+  col = mix(col, mix(fg, vec3(0.36, 0.45, 0.42), 0.45 - 0.33 * uHz), clamp((r2 - 0.03 - el) * 5.0, 0.0, 1.0) * 0.8);
   o = vec4(col, 1.0);
 }`,
   treeV: `#version 300 es
-in vec2 aC; in vec3 iP; in vec3 iS; uniform mat4 uVP; uniform vec3 uCamR, uCam;
-out vec2 vUV; out float vD; out float vT;
+in vec2 aC; in vec3 iP; in vec3 iS; uniform mat4 uVP; uniform vec3 uCamR, uCamP; uniform float uLod;
+out vec2 vUV; out float vT, vX, vK, vF, vH; out vec3 vW;
 void main(){
-  float k = iS.y, tall = step(k, 4.5), w = iS.x * mix(1.333, 0.5, tall);
-  vec3 p = iP + uCamR * aC.x * w + vec3(0.0, aC.y * iS.x, 0.0);
+  float k = iS.y, tall = step(k, 4.5), w = iS.x * mix(1.333, 0.5, tall), d = length(iP - uCamP);
+  vF = k < 2.5 ? smoothstep(uLod - 16.0, uLod - 2.0, d) : 1.0;                 // conifers near the car are drawn as 3D trees instead
+  vec3 p = iP + (uCamR * aC.x * w + vec3(0.0, aC.y * iS.x, 0.0)) * (vF > 0.0 ? 1.0 : 0.0);
   vec2 cell = mix(vec2((k - 5.0) * 128.0, 256.0), vec2(k * 128.0, 0.0), tall), sz = mix(vec2(128.0, 96.0), vec2(128.0, 256.0), tall);
   vUV = (cell + vec2(clamp(aC.x + 0.5, 0.01, 0.99), clamp(1.0 - aC.y, 0.01, 0.99)) * sz) / vec2(1024.0, 512.0);
-  vD = length(p - uCam); vT = iS.z; gl_Position = uVP * vec4(p, 1.0);
+  vT = iS.z; vX = aC.x * 2.0; vK = k; vH = aC.y; vW = p; gl_Position = uVP * vec4(p, 1.0);
 }`,
   treeF: `#version 300 es
 precision highp float;
-in vec2 vUV; in float vD; in float vT; uniform sampler2D uAt; out vec4 o;
-${FOG_GLSL}
-void main(){ vec4 t = texture(uAt, vUV); if (t.a * (1.0 + vD / 140.0) < 0.5) discard; o = vec4(fogged(t.rgb * vT * 1.12, vD), 1.0); }`,
+in vec2 vUV; in float vT, vX, vK, vF, vH; in vec3 vW; uniform sampler2D uAt; uniform vec3 uCamR; out vec4 o;
+${LIGHT_GLSL}
+void main(){
+  vec4 t = texture(uAt, vUV); vec3 e = uCam - vW; float d = length(e); if (t.a * (1.0 + d / 140.0) < 0.5 || vF <= dith()) discard; e /= d;
+  vec3 n = normalize(uCamR * vX * 1.1 + e * 0.7 + vec3(0.0, 0.35, 0.0));                                    // a card shaded as if it were round
+  float w = vK < 2.5 ? 1.6 : 0.5; vec2 s = sunlight(vW + uSun * w + vec3(0.0, 0.2, 0.0), vec3(0.0)); s.x = 0.15 + 0.85 * s.x;
+  vec3 a = lin(t.rgb * vT); float ndl = clamp(dot(n, uSun) * 0.75 + 0.25, 0.0, 1.0), thru = pow(max(dot(-e, uSun), 0.0), 4.0) * (vK < 2.5 ? 0.5 : 0.15);
+  vec3 c = a * (ambient(n) * (0.55 + 0.45 * vH) + SUNC * s.x * (ndl + thru * vec3(0.8, 1.0, 0.35)));
+  o = vec4(finish(c, vW), 1.0); }`,
+  tmV: `#version 300 es
+in vec3 aP; in vec3 aN; in vec2 aUV; in float aA; in vec3 iP; in vec3 iS; uniform mat4 uVP; uniform vec3 uCamP; uniform float uLod, uTime;
+out vec2 vUV; out vec3 vN, vW; out float vA, vT, vF;
+void main(){
+  float r = fract(iP.x * 0.137 + iP.z * 0.211) * 6.283, c = cos(r), s = sin(r), w = 0.9 + 0.25 * fract(iP.x * 0.31 - iP.z * 0.17);
+  vec3 q = vec3(aP.x * w, aP.y, aP.z * w) * iS.x; float reach = length(aP.xz);
+  q.y += sin(uTime * 1.7 + iP.x + aP.y * 9.0) * reach * iS.x * 0.03; q.x += sin(uTime * 0.9 + iP.z) * aP.y * aP.y * iS.x * 0.006;   // a little wind
+  vW = iP + vec3(q.x * c - q.z * s, q.y, q.x * s + q.z * c); vN = vec3(aN.x * c - aN.z * s, aN.y, aN.x * s + aN.z * c);
+  vUV = aUV; vA = aA; vT = iS.z; vF = 1.0 - smoothstep(uLod - 16.0, uLod - 2.0, length(iP - uCamP)); gl_Position = uVP * vec4(vW, 1.0); }`,
+  tmF: `#version 300 es
+precision highp float;
+in vec2 vUV; in vec3 vN, vW; in float vA, vT, vF; uniform sampler2D uBt; out vec4 o;
+${LIGHT_GLSL}
+void main(){
+  vec4 t = texture(uBt, vUV); float d = length(uCam - vW); if (t.a * (1.0 + d / 55.0) < 0.42 || vF <= dith()) discard;
+  vec3 e = (uCam - vW) / d, n = normalize(vN); vec2 s = sunlight(vW + n * 0.35 + uSun * 0.5, n); s.x = 0.22 + 0.78 * s.x;
+  vec3 a = lin(t.rgb * vT); float ndl = clamp(dot(n, uSun) * 0.75 + 0.25, 0.0, 1.0), thru = pow(max(dot(-e, uSun), 0.0), 4.0) * 0.6;
+  vec3 c = a * (ambient(n) * vA + SUNC * s.x * (ndl + thru * vec3(0.8, 1.0, 0.35)) * (0.35 + 0.65 * vA));
+  o = vec4(finish(c, vW), 1.0); }`,
+  // the same 3D tree drawn flat into the atlas, so the far cards match the near trees exactly
+  impV: `#version 300 es
+in vec3 aP; in vec3 aN; in vec2 aUV; in float aA; out vec2 vUV; out float vA;
+void main(){ vUV = aUV; vA = aA; gl_Position = vec4(aP.x * 4.0, 1.0 - aP.y * 2.0, -aP.z, 1.0); }`,
+  impF: `#version 300 es
+precision highp float;
+in vec2 vUV; in float vA; uniform sampler2D uBt; out vec4 o;
+void main(){ vec4 t = texture(uBt, vUV); if (t.a < 0.42) discard; o = vec4(t.rgb * (0.5 + 0.5 * vA), 1.0); }`,
+  cutF: `#version 300 es
+precision mediump float;
+in vec2 vUV; uniform sampler2D uAt; out vec4 o; void main(){ if (texture(uAt, vUV).a < 0.4) discard; o = vec4(1.0); }`,
+  nilF: `#version 300 es
+precision mediump float;
+out vec4 o; void main(){ o = vec4(1.0); }`,
   rockV: `#version 300 es
 in vec3 aP; in vec3 iP; in vec3 iR; uniform mat4 uVP; out vec3 vW; out vec3 vL; out float vH;
 void main(){ float c = cos(iR.y), s = sin(iR.y); vec3 q = aP * vec3(1.0 + 0.35 * sin(iR.z * 43.0), 0.85 + 0.3 * sin(iR.z * 71.0), 1.0 + 0.35 * cos(iR.z * 29.0));
   vW = iP + vec3(q.x * c - q.z * s, q.y, q.x * s + q.z * c) * iR.x; vL = aP * 1.6 + iR.z * 19.0; vH = q.y; gl_Position = uVP * vec4(vW, 1.0); }`,
   rockF: `#version 300 es
 precision highp float;
-in vec3 vW; in vec3 vL; in float vH; uniform vec3 uCam, uSun; out vec4 o;
-${FOG_GLSL}
+in vec3 vW; in vec3 vL; in float vH; out vec4 o;
+${LIGHT_GLSL}
 float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 float n3d(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 void main(){
-  vec3 n = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(n, uCam - vW) < 0.0) n = -n;       // flat facets
-  float d = length(vW - uCam), a = n3d(vL * 2.0), b = n3d(vL * 7.0), c = n3d(vL * 23.0);
-  vec3 col = mix(vec3(0.50, 0.40, 0.36), vec3(0.78, 0.67, 0.61), a * 0.55 + b * 0.45) * (0.8 + 0.4 * c);   // pink-grey granite
-  col *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.04, abs(a - 0.5)));                                         // fractures
-  col = mix(col, vec3(0.40, 0.46, 0.28), smoothstep(0.6, 0.8, b) * smoothstep(0.3, 0.9, n.y) * 0.6);        // lichen on the top faces
-  col *= vec3(0.70, 0.73, 0.80) * (0.85 + 0.2 * n.y) + vec3(1.0, 0.95, 0.84) * max(dot(n, uSun), 0.0) * 0.55;
-  col *= 0.72 + 0.28 * smoothstep(-0.25, 0.25, vH);                                                        // darker where it meets the ground
-  o = vec4(fogged(col, d), 1.0); }`,
+  vec3 e = uCam - vW; float d = length(e), k = clamp(1.0 - d / 70.0, 0.0, 1.0); e /= d;
+  vec3 n = cross(dFdx(vW), dFdy(vW)); n = dot(n, n) > 1e-16 ? normalize(n) : vec3(0.0, 1.0, 0.0); if (dot(n, e) < 0.0) n = -n;
+  float a = n3d(vL * 2.0), b = n3d(vL * 7.0), c = n3d(vL * 23.0), cr = 1.0 - smoothstep(0.0, 0.05, abs(a - 0.5));
+  if (k > 0.0) n = bump(vW, n, (b * 0.09 + c * 0.03 - cr * 0.012) * k);
+  vec3 col = mix(vec3(0.52, 0.43, 0.39), vec3(0.80, 0.70, 0.64), a * 0.55 + b * 0.45) * (0.8 + 0.4 * c) * (1.0 - 0.14 * cr);
+  col = mix(col, vec3(0.42, 0.46, 0.30), smoothstep(0.6, 0.8, b) * smoothstep(0.3, 0.9, n.y) * 0.6);
+  float ao = 0.45 + 0.55 * smoothstep(-0.3, 0.35, vH); vec2 s = sunlight(vW, n); vec3 al = lin(col);
+  vec3 r = al * (ambient(n) * ao + SUNC * s.x * max(dot(n, uSun), 0.0)) + SUNC * shine(n, e, 0.62) * s.x * 0.05;
+  o = vec4(finish(r, vW), 1.0); }`,
+  // contact shade where trees, shrubs and boulders meet the ground
   shdV: `#version 300 es
-in vec2 aC; in vec3 iP; in vec3 iS; uniform mat4 uVP; uniform vec3 uCam, uSun; out vec2 vA; out float vD;
-void main(){ vec2 a = vec2(aC.x * 2.0, aC.y * 2.0 - 1.0), sd = normalize(uSun.xz);
-  vec2 off = (sd * (a.y * 1.35 - 0.5) + vec2(-sd.y, sd.x) * a.x) * iS.x;
-  vec3 p = iP + vec3(off.x, 0.12 + iS.y * off.x + iS.z * off.y, off.y); vA = a; vD = length(p - uCam); gl_Position = uVP * vec4(p, 1.0); }`,
+in vec2 aC; in vec3 iP; in vec3 iS; uniform mat4 uVP; uniform vec3 uCam; out vec2 vA; out float vD;
+void main(){ vec2 a = vec2(aC.x * 2.0, aC.y * 2.0 - 1.0), off = a * iS.x * 0.85;
+  vec3 p = iP + vec3(off.x, 0.1 + iS.y * off.x + iS.z * off.y, off.y); vA = a; vD = length(p - uCam); gl_Position = uVP * vec4(p, 1.0); }`,
   shdF: `#version 300 es
 precision highp float;
 in vec2 vA; in float vD; out vec4 o;
-void main(){ o = vec4(0.03, 0.05, 0.09, 0.5 * (1.0 - smoothstep(0.3, 1.0, length(vA))) * (1.0 - smoothstep(220.0, 420.0, vD))); }`,
+void main(){ float r = length(vA); o = vec4(0.05, 0.05, 0.05, 0.55 * (1.0 - smoothstep(0.0, 1.0, r)) * (1.0 - smoothstep(180.0, 320.0, vD))); }`,
   propV: `#version 300 es
-in vec3 aPos; in vec3 aCol; uniform mat4 uVP; uniform vec3 uCam; out vec3 vC; out float vD;
-void main(){ vC = aCol; vD = length(aPos - uCam); gl_Position = uVP * vec4(aPos, 1.0); }`,
+in vec3 aPos; in vec3 aCol; uniform mat4 uVP; out vec3 vC, vW;
+void main(){ vC = aCol; vW = aPos; gl_Position = uVP * vec4(aPos, 1.0); }`,
   propF: `#version 300 es
 precision highp float;
-in vec3 vC; in float vD; out vec4 o;
-${FOG_GLSL}
-void main(){ o = vec4(fogged(vC, vD), 1.0); }`
+in vec3 vC, vW; out vec4 o;
+${LIGHT_GLSL}
+float h1(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main(){
+  vec3 e = uCam - vW; float d = length(e); e /= d; vec3 n = cross(dFdx(vW), dFdy(vW)); n = dot(n, n) > 1e-16 ? normalize(n) : vec3(0.0, 1.0, 0.0); if (dot(n, e) < 0.0) n = -n;
+  float mx = max(vC.r, max(vC.g, vC.b)), mn = min(vC.r, min(vC.g, vC.b)), flat_ = smoothstep(0.85, 0.95, n.y) * (1.0 - smoothstep(0.03, 0.12, mx - mn)) * step(mx, 0.42);
+  vec3 al = vC * (1.0 - 0.22 * flat_ * h1(floor(fract(vW.xz / 64.0) * 64.0 * 14.0)) * clamp(1.0 - d / 60.0, 0.0, 1.0));
+  vec2 s = sunlight(vW, n); al = lin(al); float fr = pow(1.0 - max(dot(n, e), 0.0), 4.0) * (1.0 - flat_);
+  vec3 r = al * (ambient(n) + SUNC * s.x * max(dot(n, uSun), 0.0)) + SUNC * shine(n, e, 0.38) * s.x * 0.05 * (1.0 - flat_) + skyAt(reflect(-e, n)) * (0.03 + 0.30 * fr) * (1.0 - flat_);
+  o = vec4(finish(r, vW), 1.0); }`,
+  parV: `#version 300 es
+in vec2 aC; in vec4 iP; in vec3 iQ; uniform mat4 uVP; uniform vec3 uCamR, uCamU; out vec2 vA; out vec3 vQ, vW;
+void main(){ vA = vec2(aC.x * 2.0, aC.y * 2.0 - 1.0); vQ = iQ; vW = iP.xyz + (uCamR * vA.x + uCamU * vA.y) * iP.w; gl_Position = uVP * vec4(vW, 1.0); }`,
+  parF: `#version 300 es
+precision highp float;
+in vec2 vA; in vec3 vQ, vW; out vec4 o;
+${LIGHT_GLSL}
+float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float nz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
+void main(){
+  float r = length(vA), stone = step(1.5, vQ.y); if (r > 1.0) discard;
+  float a = stone > 0.5 ? step(r, 0.8) : smoothstep(1.0, 0.15, r) * (0.35 + 0.9 * nz(vA * 2.2 + vQ.z * 17.0)) * vQ.x;
+  vec3 c = stone > 0.5 ? vec3(0.16, 0.13, 0.10) : mix(vec3(0.50, 0.40, 0.28), vec3(0.62), step(0.5, vQ.y)); vec2 s = sunlight(vW, vec3(0.0));
+  o = vec4(finish(c * (vec3(0.45, 0.52, 0.65) + SUNC * 0.42 * s.x * (0.8 + 0.2 * vA.y)), vW), clamp(a, 0.0, 1.0)); }`,
+  // final pass at High detail: glow round bright areas, motion blur that grows with speed, soft vignette
+  postF: `#version 300 es
+precision highp float;
+in vec2 vP; uniform sampler2D uTx; uniform vec4 uM; out vec4 o;
+void main(){
+  vec2 uv = vP * 0.5 + 0.5, c = uM.xy, d = uv - c; float q = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), l = length(d * vec2(uM.w, 1.0));
+  vec3 s = vec3(0.0); float k = uM.z * smoothstep(0.08, 0.7, l);
+  if (k > 0.002) { for (int i = 0; i < 7; i++) s += textureLod(uTx, uv - d * k * (float(i) + q) / 7.0, 0.0).rgb; s /= 7.0; } else s = textureLod(uTx, uv, 0.0).rgb;
+  vec3 b = max(textureLod(uTx, uv, 4.0).rgb - 0.74, 0.0) * 0.5 + max(textureLod(uTx, uv, 5.5).rgb - 0.70, 0.0) * 0.55;
+  s = 1.0 - (1.0 - s) * (1.0 - b * vec3(1.0, 0.94, 0.82)); vec2 v = vP * vec2(0.8, 0.7); o = vec4(s * (1.0 - 0.2 * dot(v, v)), 1.0); }`
 };
 function glProgram(vs, fs, attribs) {
   const gl = GL, p = gl.createProgram();
@@ -1191,7 +1296,9 @@ function glInit() {
     GL = gcv.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' }); if (!GL) return false;
     PRG.ter = glProgram(GLSL.terV, GLSL.terF, ['aPos', 'aNrm', 'aInfo']); PRG.sky = glProgram(GLSL.skyV, GLSL.skyF, []);
     PRG.tree = glProgram(GLSL.treeV, GLSL.treeF, ['aC', 'iP', 'iS']); PRG.prop = glProgram(GLSL.propV, GLSL.propF, ['aPos', 'aCol']);
-    PRG.rock = glProgram(GLSL.rockV, GLSL.rockF, ['aP', 'iP', 'iR']); PRG.shd = glProgram(GLSL.shdV, GLSL.shdF, ['aC', 'iP', 'iS']);
+    PRG.rock = glProgram(GLSL.rockV, GLSL.rockF, ['aP', 'iP', 'iR']); PRG.tm = glProgram(GLSL.tmV, GLSL.tmF, ['aP', 'aN', 'aUV', 'aA', 'iP', 'iS']); PRG.imp = glProgram(GLSL.impV, GLSL.impF, ['aP', 'aN', 'aUV', 'aA']); PRG.par = glProgram(GLSL.parV, GLSL.parF, ['aC', 'iP', 'iQ']); PRG.post = glProgram(GLSL.skyV, GLSL.postF, []);
+    PRG.sTree = glProgram(GLSL.treeV, GLSL.cutF, ['aC', 'iP', 'iS']); PRG.sRock = glProgram(GLSL.rockV, GLSL.nilF, ['aP', 'iP', 'iR']); PRG.sProp = glProgram(GLSL.propV, GLSL.nilF, ['aPos', 'aCol']);
+    PRG.shd = glProgram(GLSL.shdV, GLSL.shdF, ['aC', 'iP', 'iS']);
     return true;
   } catch (e) { console.warn('WebGL unavailable, using the 2D renderer: ' + e.message); GL = null; return false; }
 }
@@ -1200,6 +1307,7 @@ function glAtlas() {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas); gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  glModels();
 }
 /* One boulder shape: a twice-split icosahedron pushed in and out at random; each boulder then gets its own stretch, turn and size */
 function rockMesh() {
@@ -1213,7 +1321,7 @@ function rockMesh() {
 }
 const ROCKV = 240;
 function glUpload(T) {
-  const gl = GL, m = T.glm;
+  const gl = GL, m = T.glm; near3.x = 1e9; parts.length = 0; for (const s of SHD.map) s.c = null;
   if (glBuf) { for (const b of glBuf.bufs) gl.deleteBuffer(b); for (const v of glBuf.vaos) gl.deleteVertexArray(v); }
   const mk = (target, data) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
   const tv = gl.createVertexArray(); gl.bindVertexArray(tv); const vb = mk(gl.ARRAY_BUFFER, m.vtx);
@@ -1231,7 +1339,137 @@ function glUpload(T) {
   const sv = gl.createVertexArray(); gl.bindVertexArray(null);
   glBuf = { tv, pv, iv, sv, nb, rv, rb, hv, hb, bufs: [vb, ib, pb, cb, nb, rm, rb, hb], vaos: [tv, pv, iv, sv, rv, hv] };
 }
-const VPm = new Float32Array(16), RTm = new Float32Array(9), SUN3 = (() => { const e = 0.9, c = Math.cos(e); return [SUNX * c, Math.sin(e), SUNZ * c]; })();
+const VPm = new Float32Array(16), RTm = new Float32Array(9);
+/* ---------- 3D conifers: a trunk, a dark core and drooping needle boughs folded along their stems ---------- */
+let boughCv = null, boughTex = null, treeM = null, SHD = null, POST = null, parBuf = null;
+function boughArt() {
+  const R = rng(77), c = mkC(512, 512), g = c.getContext('2d'); g.lineCap = 'round';
+  const needles = (x0, y0, x1, y1, len, n) => { const a = Math.atan2(y1 - y0, x1 - x0); for (let k = 0; k < n; k++) { const t = R(), x = lerp(x0, x1, t), y = lerp(y0, y1, t), sd = R() < 0.5 ? -1 : 1, b = a + sd * (0.45 + R() * 0.7), l = len * (0.5 + R() * 0.6) * (1 - 0.35 * t);
+    g.strokeStyle = 'hsl(' + (72 + R() * 50 | 0) + ',' + (12 + R() * 14 | 0) + '%,' + (26 + R() * 24 + t * 7 | 0) + '%)'; g.lineWidth = 1.1 + R() * 1.1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); g.stroke(); } };
+  // bough: stem along x, side twigs shortening to the tip
+  g.save(); g.beginPath(); g.rect(0, 2, 510, 250); g.clip();
+  for (let k = 0; k < 34; k++) { const u = k / 34, x = 8 + u * 455, sd = k & 1 ? 1 : -1, L = (112 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 0.86 + 0.16)), 0.7)) * (0.72 + R() * 0.4), a = sd * (0.75 + R() * 0.35), x1 = x + Math.cos(a) * L, y1 = 128 + Math.sin(a) * L; g.strokeStyle = '#4a3a2a'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(x, 128); g.lineTo(x1, y1); g.stroke(); needles(x, 128, x1, y1, 22, 40 + L * 0.8 | 0); }
+  g.strokeStyle = '#4c3b2b'; g.lineWidth = 4.5; g.beginPath(); g.moveTo(0, 128); g.lineTo(440, 128); g.stroke(); needles(20, 128, 496, 128, 24, 190); g.restore();
+  // bark, then a solid patch of deep needles for the core
+  g.fillStyle = '#5d4b3d'; g.fillRect(0, 256, 128, 256); for (let k = 0; k < 420; k++) { g.fillStyle = R() < 0.6 ? 'rgba(25,17,12,.35)' : 'rgba(170,150,130,.22)'; g.fillRect(R() * 128, 256 + R() * 256, 1.5 + R() * 4, 6 + R() * 22); }
+  g.fillStyle = '#18200f'; g.fillRect(128, 256, 384, 256); g.save(); g.beginPath(); g.rect(128, 256, 384, 256); g.clip();
+  for (let k = 0; k < 2600; k++) { const x = 128 + R() * 384, y = 256 + R() * 256, a = R() * 6.28, l = 6 + R() * 12; g.strokeStyle = 'hsl(' + (90 + R() * 45 | 0) + ',' + (14 + R() * 14 | 0) + '%,' + (15 + R() * 18 | 0) + '%)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } g.restore();
+  boughCv = c;
+}
+function coniferMesh(kind) {
+  const R = rng(400 + kind * 31), v = [], [rad, bare, nB, pw] = [[0.205, 0.07, 88, 0.95], [0.15, 0.05, 92, 0.9], [0.2, 0.3, 62, 0.62]][kind];
+  const put = (p, n, u, w, a) => v.push(p[0], p[1], p[2], n[0], n[1], n[2], u, w, a), nrm = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+  const cone = (y0, r0, y1, r1, n, uv, ao) => { for (let k = 0; k < n; k++) { const a = k / n * 6.2832, b = (k + 1) / n * 6.2832, P = (t, y, r) => [Math.cos(t) * r, y, Math.sin(t) * r], N = t => nrm(Math.cos(t), 0.15, Math.sin(t)), u0 = lerp(uv[0], uv[2], k / n), u1 = lerp(uv[0], uv[2], (k + 1) / n);
+    put(P(a, y0, r0), N(a), u0, uv[3], ao); put(P(b, y0, r0), N(b), u1, uv[3], ao); put(P(b, y1, r1), N(b), u1, uv[1], ao); put(P(a, y0, r0), N(a), u0, uv[3], ao); put(P(b, y1, r1), N(b), u1, uv[1], ao); put(P(a, y1, r1), N(a), u0, uv[1], ao); } };
+  cone(-0.03, 0.016, 0.9, 0.003, 6, [0.01, 0.52, 0.24, 0.99], 0.75);
+  cone(bare + 0.05, rad * 0.27, 0.9, 0.003, 7, [0.27, 0.52, 0.98, 0.98], 0.5);
+  for (let i = 0; i < nB; i++) {
+    const t = Math.pow((i + 0.5) / nB, 0.8), y = 0.985 - t * (0.985 - bare - 0.05), az = i * 2.39996 + (R() - 0.5) * 0.7, L = rad * (0.1 + 0.98 * Math.pow(t, pw)) * (0.78 + R() * 0.42) * (kind === 2 && t > 0.85 ? 0.7 : 1);
+    const up = t < 0.12 ? 0.9 : lerp(0.18, -0.42, t) + (R() - 0.5) * 0.22, ca = Math.cos(az), sa = Math.sin(az), wd = Math.max(0.018, L * (0.40 + R() * 0.12)), dn = wd * (0.55 + R() * 0.35);
+    const a0 = [0, y, 0], m = [ca * L * 0.55, y + up * L * 0.55, sa * L * 0.55], e = [ca * L, y + up * L * 0.8 - L * 0.06, sa * L], sx = -sa, sz = ca;
+    for (const s of [-1, 1]) { const w = s * wd, edge = (p, k) => [p[0] + sx * w * k, p[1] - dn * k, p[2] + sz * w * k], v1 = 0.25 + s * 0.235, no = nrm(ca * 0.75 + sx * s * 0.55, 0.62, sa * 0.75 + sz * s * 0.55), ao0 = 0.34, ao1 = 0.72, ao2 = 1.0, B0 = edge(a0, 0.7), B1 = edge(m, 1), B2 = edge(e, 0.85);
+      put(a0, no, 0, 0.25, ao0); put(m, no, 0.55, 0.25, ao1); put(B1, no, 0.55, v1, ao1 * 0.9); put(a0, no, 0, 0.25, ao0); put(B1, no, 0.55, v1, ao1 * 0.9); put(B0, no, 0, v1, ao0);
+      put(m, no, 0.55, 0.25, ao1); put(e, no, 1, 0.25, ao2); put(B2, no, 1, v1, ao2); put(m, no, 0.55, 0.25, ao1); put(B2, no, 1, v1, ao2); put(B1, no, 0.55, v1, ao1 * 0.9); } }
+  return new Float32Array(v);
+}
+function glModels() {
+  const gl = GL, tex = (min, mag) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
+  gl.activeTexture(gl.TEXTURE0); if (!boughCv) boughArt();
+  boughTex = tex(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, boughCv); gl.generateMipmap(gl.TEXTURE_2D);
+  const corner = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, 0, 0.5, 0, -0.5, 1, 0.5, 1]), gl.STATIC_DRAW);
+  treeM = [0, 1, 2].map(k => { const d = coniferMesh(k), vao = gl.createVertexArray(), b = gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
+    [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 1, 32]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 36, o); });
+    const flat = gl.createVertexArray(); gl.bindVertexArray(flat); gl.bindBuffer(gl.ARRAY_BUFFER, b); [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 1, 32]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 36, o); });
+    gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, 24, gl.DYNAMIC_DRAW); for (const l of [4, 5]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 24, (l - 4) * 12); gl.vertexAttribDivisor(l, 1); }
+    gl.bindVertexArray(null); return { vao, flat, ib, n: d.length / 9, c: 0 }; });
+  // draw each 3D tree into its atlas cell
+  const fb = gl.createFramebuffer(), rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 2048, 1024);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, atlasTex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) { gl.bindTexture(gl.TEXTURE_2D, boughTex); gl.useProgram(PRG.imp.p); gl.uniform1i(PRG.imp.u.uBt, 0); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.clearColor(0.12, 0.16, 0.08, 0);
+    for (let k = 0; k < 3; k++) { gl.viewport(k * 256, 0, 256, 512); gl.scissor(k * 256, 0, 256, 512); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(treeM[k].flat); gl.drawArrays(gl.TRIANGLES, 0, treeM[k].n); }
+    gl.disable(gl.SCISSOR_TEST); gl.bindVertexArray(null); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb); gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.generateMipmap(gl.TEXTURE_2D);
+  // two shadow maps: sharp near the car, wide further out. The scenery never moves, so each is redrawn only when the car has moved on
+  const l = Math.hypot(SUN3[0], SUN3[2]), sr = [SUN3[2] / l, 0, -SUN3[0] / l], su = [SUN3[1] * sr[2], SUN3[2] * sr[0] - SUN3[0] * sr[2], -SUN3[1] * sr[0]];
+  SHD = { sr, su, half: [54, 235], step: [8, 45], map: [0, 1].map(() => { const t = tex(gl.LINEAR, gl.LINEAR); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 2048, 2048); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    const b = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, b); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); return { t, fb: b, c: null }; }) };
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  // particles
+  const pv = gl.createVertexArray(), pb = gl.createBuffer(); gl.bindVertexArray(pv); gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, PMAX * 28, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 28, 16); gl.vertexAttribDivisor(1, 1); gl.vertexAttribDivisor(2, 1); gl.bindVertexArray(null);
+  parBuf = { v: pv, b: pb, d: new Float32Array(PMAX * 7) }; POST = null; near3.x = 1e9;
+}
+/* Render target for the High-detail final pass (anti-aliased scene, then glow and motion blur). Null if the device can't do it. */
+function postTarget() {
+  const gl = GL; if (POST && POST.w === W && POST.h === H) return POST.ok ? POST : null;
+  if (POST) { gl.deleteFramebuffer(POST.a); gl.deleteFramebuffer(POST.b); gl.deleteRenderbuffer(POST.c); gl.deleteRenderbuffer(POST.d); gl.deleteTexture(POST.t); }
+  const n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), a = gl.createFramebuffer(), b = gl.createFramebuffer(), c = gl.createRenderbuffer(), d = gl.createRenderbuffer(), t = gl.createTexture();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, c); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.RGBA8, W, H); gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, W, H);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, a); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, c); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d); let ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(W, H))) + 1, gl.RGBA8, W, H);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, b); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); ok = ok && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE0); POST = { a, b, c, d, t, w: W, h: H, ok }; return ok ? POST : null;
+}
+const SHm = new Float32Array(16), SHZ = 320;
+function glShadows(fx, fz) {
+  const gl = GL, m = track.glm; let done = false;
+  for (let k = 0; k < 2; k++) {
+    const s = SHD.map[k], h = SHD.half[k], ahead = h * 0.62, X = cam.x + fx * ahead, Y = cam.y, Z = cam.z + fz * ahead;
+    if (s.c && (done || Math.hypot(X - s.c[0], Z - s.c[2]) < SHD.step[k])) continue;      // at most one map per frame
+    if (s.c) done = true;
+    const R = SHD.sr, U = SHD.su, D = SUN3, tl = 2 * h / 2048, snap = a => { const v = X * a[0] + Y * a[1] + Z * a[2]; return Math.round(v / tl) * tl - v; }, ar = snap(R), au = snap(U);
+    const C = s.c = [X + R[0] * ar + U[0] * au, Y + R[1] * ar + U[1] * au, Z + R[2] * ar + U[2] * au], dot = a => a[0] * C[0] + a[1] * C[1] + a[2] * C[2];
+    for (let q = 0; q < 3; q++) { SHm[q * 4] = R[q] / h; SHm[q * 4 + 1] = U[q] / h; SHm[q * 4 + 2] = -D[q] / SHZ; SHm[q * 4 + 3] = 0; } SHm[12] = -dot(R) / h; SHm[13] = -dot(U) / h; SHm[14] = dot(D) / SHZ; SHm[15] = 1;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb); gl.viewport(0, 0, 2048, 2048); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
+    let P = PRG.sProp; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uVP, false, SHm); gl.bindVertexArray(glBuf.pv); gl.drawArrays(gl.TRIANGLES, 0, m.props.length / 6);
+    const each = fn => { for (const ch of m.chunks) if (Math.hypot(ch.x - C[0], ch.z - C[2]) < h * 1.45 + 190) fn(ch); };
+    P = PRG.sRock; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uVP, false, SHm); gl.bindVertexArray(glBuf.rv); gl.bindBuffer(gl.ARRAY_BUFFER, glBuf.rb);
+    each(ch => { if (!ch.rc) return; gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, ch.ro * 24); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 24, ch.ro * 24 + 12); gl.drawArraysInstanced(gl.TRIANGLES, 0, ROCKV, ch.rc); });
+    P = PRG.sTree; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uVP, false, SHm); gl.uniform3f(P.u.uCamR, R[0], R[1], R[2]); gl.uniform3f(P.u.uCamP, 0, -1e5, 0); gl.uniform1f(P.u.uLod, 0); gl.uniform1i(P.u.uAt, 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.bindVertexArray(glBuf.iv); gl.bindBuffer(gl.ARRAY_BUFFER, glBuf.nb);
+    each(ch => { if (!ch.nc) return; gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, ch.no * 24); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 24, ch.no * 24 + 12); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ch.nc); });
+    gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(null);
+  }
+}
+/* The conifers close enough to be drawn in 3D; the list is refreshed every few metres */
+const near3 = { x: 1e9, z: 0, lod: -1, eff: 0, use: 0 };
+function gatherTrees(lod) {
+  near3.use += clamp(near3.eff - near3.use, -1.5, 1.5); if (near3.use > near3.eff + 20 || near3.eff === 0) near3.use = near3.eff;
+  if (near3.lod === lod && Math.hypot(cam.x - near3.x, cam.z - near3.z) < 7) return; near3.x = cam.x; near3.z = cam.z; near3.lod = lod;
+  const gl = GL, m = track.glm, I = m.inst, all = [], out = [[], [], []], r2 = (lod + 8) * (lod + 8), cap = det === 2 ? 300 : 150;
+  if (lod > 0) for (const ch of m.chunks) { if (Math.hypot(ch.x - cam.x, ch.z - cam.z) > lod + 200) continue; for (let k = ch.no * 6, e = k + ch.nc * 6; k < e; k += 6) { if (I[k + 4] > 2.5) continue; const dx = I[k] - cam.x, dz = I[k + 2] - cam.z, d = dx * dx + dz * dz; if (d < r2) all.push([d, k]); } }
+  near3.eff = lod; if (all.length > cap) { all.sort((a, b) => a[0] - b[0]); near3.eff = Math.max(20, Math.min(lod, Math.sqrt(all[cap - 1][0]) - 8)); all.length = cap; }   // thick forest: fewer metres of 3D trees, same workload
+  for (const [, k] of all) out[I[k + 4]].push(I[k], I[k + 1], I[k + 2], I[k + 3], I[k + 4], I[k + 5]);
+  for (let k = 0; k < 3; k++) { treeM[k].c = out[k].length / 6; if (treeM[k].c) { gl.bindBuffer(gl.ARRAY_BUFFER, treeM[k].ib); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out[k]), gl.DYNAMIC_DRAW); } }
+}
+/* ---------- particles: dust and stones off gravel and verges, smoke from sliding tyres, wind-blown dust high up ---------- */
+const PMAX = 220, parts = []; let parAcc = 0, windAcc = 0;
+function addPart(x, y, z, vx, vy, vz, life, size, a, type) { if (parts.length >= PMAX) parts.shift(); parts.push({ x, y, z, vx, vy, vz, t: 0, life, size, a, type, s: Math.random() }); }
+function partStep(dt) {
+  const c = car, T = track, sp = Math.sin(c.psi), cp = Math.cos(c.psi), v = Math.abs(c.vx), rnd = k => (Math.random() - 0.5) * k; let rate = 0, type = 0;
+  if (c.surf > 0) rate = v > 3 || c.flare > 0.1 ? Math.min(46, v * 1.1 + 45 * Math.max(c.slide, c.flare)) : 0;
+  else { const k = Math.max(c.slide > 0.45 ? c.slide : 0, c.flare, c.brk > 0.7 && c.spin > 0.6 && v > 9 ? 0.45 : 0); rate = k * 42; type = 1; }
+  if (c.hitT > 0.2) { rate = 70; type = 0; }
+  parAcc += rate * dt; const wx = c.vx * sp + c.vy * cp, wz = c.vx * cp - c.vy * sp;
+  while (parAcc > 1) { parAcc--; const sd = Math.random() < 0.5 ? -1 : 1, fw = 1.9 + rnd(0.8), lt = sd * (1.0 + Math.random() * 0.25), x = c.x + sp * fw + cp * lt, z = c.z + cp * fw - sp * lt, k = type ? 0.62 : 0.55;
+    addPart(x, c.y + 0.25 + Math.random() * 0.3, z, wx * k + cp * sd * (1.2 + Math.random() * 1.6), 1.0 + Math.random() * 1.5, wz * k - sp * sd * (1.2 + Math.random() * 1.6), 0.9 + Math.random() * 1.1, 0.35 + Math.random() * 0.35, type ? 0.34 : 0.42, type);
+    if (!type && Math.random() < 0.55) addPart(x, c.y + 0.1, z, wx * 0.8 + cp * sd * (1 + Math.random() * 3), 2 + Math.random() * 3.2, wz * 0.8 - sp * sd * (1 + Math.random() * 3), 0.9, 0.018 + Math.random() * 0.03, 1, 2); }
+  if (c.y > 3450 || S.mixed) { windAcc += dt * 0.7; if (windAcc > 1) { windAcc = Math.random() * 0.6; const i = Math.min(T.N - 1, c.idx + 5 + (Math.random() * 11 | 0)), o = rnd(16); for (let k = 0; k < 5; k++) addPart(T.X[i] + T.CH[i] * (o - 5) + rnd(5), T.Y[i] + 0.4 + Math.random() * 0.8, T.Z[i] - T.SH[i] * (o - 5) + rnd(5), T.CH[i] * 5 + rnd(1.5), 0.25 + Math.random() * 0.3, -T.SH[i] * 5 + rnd(1.5), 2.2 + Math.random() * 1.5, 1.0 + Math.random() * 0.9, 0.16, 0); } }
+  for (let k = parts.length - 1; k >= 0; k--) { const p = parts[k]; p.t += dt; if (p.t > p.life) { parts.splice(k, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.type === 2) { p.vy -= 9.8 * dt; if (p.y < c.y - 3) p.t = 9; } else { const d = Math.exp(-dt * 1.5); p.vx *= d; p.vz *= d; p.vy = p.vy * d + 0.12 * dt; p.size += dt * (p.type ? 1.25 : 1.0) * (p.life > 2.1 ? 0.5 : 1); } }
+}
+function drawParts(cw, sy, up) {
+  const n = parts.length, gl = GL; if (!n) return; const d = parBuf.d, P = PRG.par;
+  parts.sort((a, b) => (b.x - cam.x) * (b.x - cam.x) + (b.z - cam.z) * (b.z - cam.z) - (a.x - cam.x) * (a.x - cam.x) - (a.z - cam.z) * (a.z - cam.z));
+  for (let k = 0; k < n; k++) { const p = parts[k], o = k * 7, u = p.t / p.life; d[o] = p.x; d[o + 1] = p.y; d[o + 2] = p.z; d[o + 3] = p.size; d[o + 4] = p.a * Math.min(1, u * 9) * (1 - u) * clamp((Math.hypot(p.x - cam.x, p.z - cam.z) - 0.8) / 1.6, 0, 1); d[o + 5] = p.type; d[o + 6] = p.s; }
+  gl.useProgram(P.p); useLight(P); gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform3f(P.u.uCamR, cw, 0, -sy); gl.uniform3f(P.u.uCamU, up[0], up[1], up[2]);
+  gl.bindVertexArray(parBuf.v); gl.bindBuffer(gl.ARRAY_BUFFER, parBuf.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, d.subarray(0, n * 7)); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); gl.depthMask(true); gl.disable(gl.BLEND);
+}
+let fogDistNow = 2000;
+function useLight(P) {
+  const gl = GL, u = P.u, a = SHD.map[0].c, b = SHD.map[1].c;
+  gl.uniform1i(u.uS0, 1); gl.uniform1i(u.uS1, 2); gl.uniform3f(u.uC0, a[0], a[1], a[2]); gl.uniform3f(u.uC1, b[0], b[1], b[2]); gl.uniform3fv(u.uSR, SHD.sr); gl.uniform3fv(u.uSU, SHD.su); gl.uniform3fv(u.uSun, SUN3); gl.uniform3f(u.uCam, cam.x, cam.y, cam.z);
+  gl.uniform4f(u.uSh, SHD.half[0], SHD.half[1], SHZ, 0.0016); gl.uniform1i(u.uTaps, det === 2 ? 8 : 4); gl.uniform3f(u.uFog, FOG[0] / 255, FOG[1] / 255, FOG[2] / 255); gl.uniform1f(u.uFogD, fogDistNow);
+}
 function drawGL() {
   const gl = GL, T = track, m = T.glm, c = car;
   const sy = cam.sy, cw = cam.cyw, sp = cam.sp, cp = cam.cp, ro = clamp(c.rl, -0.09, 0.09), cr = Math.cos(ro), sr = Math.sin(ro);
@@ -1246,36 +1484,39 @@ function drawGL() {
   RTm[0] = r0x; RTm[1] = r0y; RTm[2] = r0z; RTm[3] = r1x; RTm[4] = r1y; RTm[5] = r1z; RTm[6] = r2x; RTm[7] = r2y; RTm[8] = r2z;
   const prog = clamp((c.y - 2800) / 1500, 0, 1), fogDist = m.real ? 1500 + 1500 * prog : 1000 + 1100 * prog, fr = FOG[0] / 255, fg = FOG[1] / 255, fb = FOG[2] / 255;
   const yb = Math.min(H, Math.ceil(cy + 0.3 * Math.min(H, W * 0.62) * S.zoom));
+  fogDistNow = fogDist; const hl = Math.hypot(fx, fz) || 1; glShadows(fx / hl, fz / hl);
+  const lod3 = det === 2 ? 95 : det ? 62 : 0; gatherTrees(lod3);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, SHD.map[0].t); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, SHD.map[1].t); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, boughTex); gl.activeTexture(gl.TEXTURE0);
+  const post = det === 2 ? postTarget() : null; gl.bindFramebuffer(gl.FRAMEBUFFER, post ? post.a : null);
   gl.viewport(0, 0, W, H); gl.disable(gl.CULL_FACE); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, H - yb, W, yb);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.clear(gl.DEPTH_BUFFER_BIT);
   // visible chunks
   const vis = m.vis; let nv = 0;
   for (let k = 0; k < m.chunks.length; k++) { const ch = m.chunks[k], dx = ch.x - cam.x, dz = ch.z - cam.z, d = Math.hypot(dx, dz); if (d > 2400 || dx * fx + dz * fz < -ch.r) continue; vis[nv++] = k; }
   // road + terrain
-  let P = PRG.ter; gl.useProgram(P.p); gl.bindVertexArray(glBuf.tv);
+  let P = PRG.ter; gl.useProgram(P.p); useLight(P); gl.bindVertexArray(glBuf.tv);
   const ox = Math.floor(cam.x / 64) * 64, oz = Math.floor(cam.z / 64) * 64;
-  gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform2f(P.u.uOrg, ox, oz); gl.uniform3f(P.u.uCam, cam.x, cam.y, cam.z); gl.uniform3fv(P.u.uSun, SUN3);
-  gl.uniform3f(P.u.uFog, fr, fg, fb); gl.uniform1f(P.u.uFogD, fogDist); gl.uniform1f(P.u.uMixed, S.mixed ? 1 : 0);
+  gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform2f(P.u.uOrg, ox, oz); gl.uniform1f(P.u.uMixed, S.mixed ? 1 : 0);
   for (let q = 0; q < nv; q++) { const ch = m.chunks[vis[q]]; gl.drawElements(gl.TRIANGLES, ch.ic, gl.UNSIGNED_INT, ch.io * 4); }
   for (let k = 0; k < m.tiles.length; k++) { const tl = m.tiles[k], dx = tl.x - cam.x, dz = tl.z - cam.z; if (dx * dx + dz * dz > tl.dm * tl.dm || dx * fx + dz * fz < -tl.r) continue; gl.drawElements(gl.TRIANGLES, tl.ic, gl.UNSIGNED_INT, tl.io * 4); }
   // rails, posts, gantries
-  P = PRG.prop; gl.useProgram(P.p); gl.bindVertexArray(glBuf.pv);
-  gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform3f(P.u.uCam, cam.x, cam.y, cam.z); gl.uniform3f(P.u.uFog, fr, fg, fb); gl.uniform1f(P.u.uFogD, fogDist);
+  P = PRG.prop; gl.useProgram(P.p); useLight(P); gl.bindVertexArray(glBuf.pv); gl.uniformMatrix4fv(P.u.uVP, false, VPm);
   gl.drawArrays(gl.TRIANGLES, 0, m.props.length / 6);
   // boulders (real shapes, near the car) and soft shadows under the trees
-  P = PRG.rock; gl.useProgram(P.p); gl.bindVertexArray(glBuf.rv); gl.bindBuffer(gl.ARRAY_BUFFER, glBuf.rb);
-  gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform3f(P.u.uCam, cam.x, cam.y, cam.z); gl.uniform3fv(P.u.uSun, SUN3); gl.uniform3f(P.u.uFog, fr, fg, fb); gl.uniform1f(P.u.uFogD, fogDist);
+  P = PRG.rock; gl.useProgram(P.p); useLight(P); gl.bindVertexArray(glBuf.rv); gl.bindBuffer(gl.ARRAY_BUFFER, glBuf.rb); gl.uniformMatrix4fv(P.u.uVP, false, VPm);
   const rockD = det === 2 ? 900 : det ? 600 : 380;
   for (let q = 0; q < nv; q++) { const ch = m.chunks[vis[q]]; if (!ch.rc || Math.hypot(ch.x - cam.x, ch.z - cam.z) > rockD) continue; gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, ch.ro * 24); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 24, ch.ro * 24 + 12); gl.drawArraysInstanced(gl.TRIANGLES, 0, ROCKV, ch.rc); }
   if (det) { P = PRG.shd; gl.useProgram(P.p); gl.bindVertexArray(glBuf.hv); gl.bindBuffer(gl.ARRAY_BUFFER, glBuf.hb);
-    gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform3f(P.u.uCam, cam.x, cam.y, cam.z); gl.uniform3fv(P.u.uSun, SUN3);
+    gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform3f(P.u.uCam, cam.x, cam.y, cam.z);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -2);
     for (let q = 0; q < nv; q++) { const ch = m.chunks[vis[q]]; if (!ch.sc || Math.hypot(ch.x - cam.x, ch.z - cam.z) > 600) continue; gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, ch.so * 24); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 24, ch.so * 24 + 12); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ch.sc); }
     gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.POLYGON_OFFSET_FILL); }
-  // trees, shrubs, grass
-  P = PRG.tree; gl.useProgram(P.p); gl.bindVertexArray(glBuf.iv); gl.bindBuffer(gl.ARRAY_BUFFER, glBuf.nb);
+  // conifers near the car in 3D, everything else as cards
+  if (lod3) { P = PRG.tm; gl.useProgram(P.p); useLight(P); gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform1i(P.u.uBt, 3); gl.uniform3f(P.u.uCamP, cam.x, cam.y, cam.z); gl.uniform1f(P.u.uLod, near3.use); gl.uniform1f(P.u.uTime, performance.now() / 1000 % 1000);
+    for (const q of treeM) if (q.c) { gl.bindVertexArray(q.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, q.n, q.c); } }
+  P = PRG.tree; gl.useProgram(P.p); useLight(P); gl.bindVertexArray(glBuf.iv); gl.bindBuffer(gl.ARRAY_BUFFER, glBuf.nb);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.uniform1i(P.u.uAt, 0);
-  gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform3f(P.u.uCam, cam.x, cam.y, cam.z); gl.uniform3f(P.u.uCamR, cw, 0, -sy); gl.uniform3f(P.u.uFog, fr, fg, fb); gl.uniform1f(P.u.uFogD, fogDist);
+  gl.uniformMatrix4fv(P.u.uVP, false, VPm); gl.uniform3f(P.u.uCamR, cw, 0, -sy); gl.uniform3f(P.u.uCamP, cam.x, cam.y, cam.z); gl.uniform1f(P.u.uLod, near3.use);
   for (let q = 0; q < nv; q++) { const ch = m.chunks[vis[q]]; if (!ch.nc) continue; gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, ch.no * 24); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 24, ch.no * 24 + 12); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ch.nc); }
   // sky last, at the far plane, so it only fills what the mountain left open
   // sky
@@ -1284,10 +1525,13 @@ function drawGL() {
   gl.uniformMatrix3fv(P.u.uRT, false, RTm); gl.uniform3f(P.u.uK, W / (2 * f), H / (2 * f), o); gl.uniform1f(P.u.uHz, m.real ? 1 : 0); gl.uniform3fv(P.u.uSun, SUN3); gl.uniform3f(P.u.uFog, fr, fg, fb);
   gl.uniform4f(P.u.uPk, ex / dS, ez / dS, Math.atan2(Math.max(0, T.Y[T.N - 1] - c.y) + 120, dS + 500) * clamp(dS / 500, 0, 1), prog);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  drawParts(cw, sy, [bx, by, bz]);
   gl.bindVertexArray(null); gl.disable(gl.SCISSOR_TEST);
+  if (post) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, post.a); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, post.b); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); if (gl.invalidateFramebuffer) gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, post.t); gl.generateMipmap(gl.TEXTURE_2D); gl.disable(gl.DEPTH_TEST); P = PRG.post; gl.useProgram(P.p); gl.uniform1i(P.u.uTx, 4); gl.uniform4f(P.u.uM, 0.5, 1 - cy / H, clamp((Math.abs(c.vx) - 8) / 45, 0, 1) * 0.026, W / H); gl.bindVertexArray(glBuf.sv); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); gl.activeTexture(gl.TEXTURE0); }
 }
-gcv.addEventListener('webglcontextlost', e => { e.preventDefault(); GLOK = false; });
-gcv.addEventListener('webglcontextrestored', () => { glBuf = null; atlasTex = null; if (glInit()) { glAtlas(); glUpload(track); GLOK = true; } });
+gcv.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true; });
+gcv.addEventListener('webglcontextrestored', () => { glBuf = null; atlasTex = null; if (glInit()) { glAtlas(); glUpload(track); glLost = false; } });
 
 /* ---------- cockpit ---------- */
 function ctext(K, s, x, y, size, col, align, weight) { ctx.save(); ctx.scale(1 / K, 1 / K); ctx.font = (weight || '700') + ' ' + Math.max(6, size * K) + 'px system-ui,sans-serif'; ctx.fillStyle = col; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x * K, y * K); ctx.restore(); }
@@ -1508,7 +1752,7 @@ function fillStarts() {
     : [[0, 'Start (timed)'], [0.25, '25% (practice)'], [0.5, '50% (practice)'], [0.75, '75% (practice)']];
   for (const o of opts) { const e = document.createElement('option'); e.value = o[0]; e.textContent = o[1]; sel.appendChild(e); }
 }
-function loadCourse(pts, isStd) { track = buildTrack(pts, isStd); if (GLOK) glUpload(track); fillStarts(); newRun(0); }
+function loadCourse(pts, isStd) { track = buildTrack(pts, isStd); if (GLOK && !glLost) glUpload(track); fillStarts(); newRun(0); }
 $('bGo').onclick = () => { audioInit(); newRun(+$('selStart').value); closeMenu(); };
 $('bResume').onclick = () => { audioInit(); closeMenu(); };
 /* In-game buttons act on the finger lifting (pointerup) rather than on a synthesised click, which iOS drops
@@ -1573,7 +1817,7 @@ function frame(now) {
   if (mode === 'drive') {
     readInput(dt); acc += dt; const h = 1 / 240; let n = 0;
     while (acc >= h && n < 14) { gameStep(h); acc -= h; n++; } if (n === 14) acc = 0;
-    const c = car; c.pitch += (Math.atan(c.grade) - c.pitch) * Math.min(1, dt * 6); if (c.hitT > 0) c.hitT -= dt;
+    const c = car; c.pitch += (Math.atan(c.grade) - c.pitch) * Math.min(1, dt * 6); if (c.hitT > 0) c.hitT -= dt; if (GLOK) partStep(dt);
     if (run.state === 'done' && run.doneT > 1.6 && Math.abs(c.vx) < 3) openMenu('done');
     // adaptive resolution
     ft += (rdt * 1000 - ft) * 0.05;
